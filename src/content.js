@@ -136,6 +136,18 @@ const ProofContent = (() => {
       before: 'Creative and detail oriented.',
       after: 'Designed two event flyer layouts and revised typography and spacing after a peer readability review.',
       why: 'Connects design choices to a review process rather than using a personality claim as evidence.'
+    },
+    {
+      label: 'Simulated campaign (fictional)',
+      before: 'Ran a digital ad campaign that drove sales.',
+      after: 'Structured a simulated paid-search campaign with three audience segments, keyword ad groups, and a $2,000 practice budget allocation, documenting the target KPIs in a measurement brief.',
+      why: 'Shows real marketing judgment—segmentation, budget tradeoffs, and KPI design—while keeping the simulation honest instead of claiming live revenue.'
+    },
+    {
+      label: 'Hospitality & food service (fictional)',
+      before: 'Worked as a shift barista and helped customers.',
+      after: 'Coordinated morning rush drink preparation and restocking checklists across a three-person counter team, and walked two new hires through opening procedures.',
+      why: 'Turns everyday part-time work into visible evidence of reliability, workflow coordination, and peer training without exaggerating the role.'
     }
   ];
 

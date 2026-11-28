@@ -142,3 +142,15 @@ test('ZIP bytes use known CRC32 and round-trip Unicode file names and payloads',
   assert.equal(entries(bytes)['résumé.txt'], 'José Núñez & 東京');
   assert.throws(() => E.zip([['same.txt', 'one'], ['same.txt', 'two']]), /Invalid export file name/);
 });
+
+test('Word Heading1 style includes crisp bottom divider and uppercase caps while interview export includes stage-aware prompts', () => {
+  const { state, experience } = fixture();
+  experience.status = 'simulation';
+  const zip = entries(E.docx(state));
+  assert.match(zip['word/styles.xml'], /<w:pBdr><w:bottom w:val="single"/);
+  assert.match(zip['word/styles.xml'], /<w:caps\/>/);
+  const interview = E.interviewText(state);
+  assert.match(interview, /Since this was a simulation/);
+  assert.doesNotMatch(interview, /PRIVATE_/);
+});
+

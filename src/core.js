@@ -90,15 +90,32 @@ const ProofCore = (() => {
     const joinedUnit=/(^|[^\p{L}\p{N}_])\d+(?:responses?|students?|attendees?|customers?|participants?|surveys?|items?|files?|records?|hours?|minutes?|days?|weeks?|months?|dollars?|units?|mockups?)(?=$|[^\p{L}\p{N}_])/iu;
     return standalone.test(value)||joinedUnit.test(value);
   }
-  function feedback(item,text=item.text) {
+  function isClickableURL(value) {
+    const input=trim(value);
+    if(!input||/[\s\u0000-\u001f\u007f]/u.test(input)||input.startsWith('//'))return false;
+    if(/^[a-z][a-z\d+.-]*:/i.test(input)&&!/^https?:\/\//i.test(input))return false;
+    const candidate=/^https?:\/\//i.test(input)?input:'https://'+input;
+    if(typeof URL==='function') {
+      try{const url=new URL(candidate);return ['https:','http:'].includes(url.protocol)&&!url.username&&!url.password&&url.hostname.includes('.');}catch{return false;}
+    }
+    const host=candidate.replace(/^https?:\/\//i,'').split(/[/?#]/)[0];
+    return !!host&&!host.includes('@')&&host.includes('.');
+  }
+  function feedback(item,text=item.text,experience=null) {
     const value=trim(text),items=[];if(!value)return [{text:'Start with one thing you personally did. A useful deliverable counts even without a number.',good:false}];
-    if(/^(responsible for|duties included|helped with|worked on)\b/i.test(value))items.push({text:'Start with your own action. What did you create, organize, analyze, explain, or change?',good:false});
+    if(/^(responsible for|was responsible for|duties included|helped with|worked on|in charge of|tasked with|assigned to|participated in|involved in)\b/i.test(value))items.push({text:'Start with your own action. What did you create, organize, analyze, explain, or change?',good:false});
     if(/^(i|my|we|our)\b/i.test(value))items.push({text:'For résumé wording, try starting with the action instead of a personal pronoun.',good:false});
+    else if(/(?:^|[^\p{L}])(i|my|mine|myself|we|our|ours)(?=$|[^\p{L}])/iu.test(value))items.push({text:'Remove personal pronouns like "I", "my", or "our" so the bullet focuses directly on the work.',good:false});
+    if(/^(helping|working|making|doing|managing|creating|organizing|developing|designing|analyzing|analysing|researching|assisting|supporting|coordinating|building|writing|leading|running|handling|planning|preparing|tracking|maintaining|teaching|tutoring)\b/i.test(value))items.push({text:'Try a direct action verb (such as "Created" or "Organize") instead of an "-ing" form.',good:false});
+    if(/\r?\n/.test(value))items.push({text:'This card has multiple lines. Split distinct accomplishments into separate contribution cards so you can select them independently.',good:false});
     if(/\b(hard.?working|team player|go.getter|results.driven|passionate|synergy|rockstar|dynamic professional|detail.oriented)\b/i.test(value))items.push({text:'Replace a broad label with an example that lets the reader see that quality.',good:false});
+    if(/\b(various|numerous|a lot of)\b/i.test(value))items.push({text:'Words like "various" or "numerous" can hide your real scope. Name the specific type or count if you know it.',good:false});
     const wordCount=value.split(/\s+/).length;if(wordCount>42)items.push({text:'This bullet has '+wordCount+' words. Try one contribution and keep the clearest details.',good:false});if(wordCount<8)items.push({text:'Add the object of your work, a method, or a useful detail so the reader can picture this contribution.',good:false});
     if(hasNumericQuantity(value))items.push({text:'Check numbers in this wording. Separate measured results, estimates, and the size of your work.',good:false});
     if(item.attribution==='team'&&!/\b(team|collaborat\w*|co-led|joint\w*|supported)\b/i.test(value))items.push({text:'This is marked as a team contribution. Credit the shared outcome and make your own part clear.',good:false});
     if(/\b(increased|decreased|improved|reduced|boosted|grew)\b/i.test(value)&&!hasNumericQuantity(value)&&!/\b(from|by|compared)\b/i.test(value))items.push({text:'You describe a change. What comparison, observation, or feedback supports it?',good:false});
+    if(experience&&['proposal','simulation'].includes(experience.status)&&/\b(revenue|sales|profit|conversions?|roi|roas|customers?\s+acquired|generated\s+\$)/i.test(value)&&!/\b(simulat\w*|propos\w*|project\w*|estimat\w*|hypothet\w*|plan\w*|target\w*|practice)\b/i.test(value))items.push({text:'This experience is marked as a proposal or simulation. Keep the wording clear that these were planned, simulated, or targeted rather than live results.',good:false});
+    if(experience&&experience.status!=='ongoing'&&trim(experience.dates)&&!/\b(present|current|ongoing|now)\b/i.test(experience.dates)&&/^(analyze|analyse|build|coordinate|create|design|develop|document|edit|evaluate|explain|maintain|manage|model|organize|organise|plan|prepare|present|process|research|resolve|review|schedule|support|test|track|train|translate|write)\b/i.test(value))items.push({text:'This experience appears finished. Check whether past tense fits your dates.',good:false});
     if(trim(item.evidence))items.push({text:'You have a private evidence note to help recall the story behind this claim.',good:true});if(item.reviewed)items.push({text:'You marked this claim as reviewed. Recheck it whenever the wording changes.',good:true});if(!items.length)items.push({text:'This wording avoids the common patterns checked here. Read it aloud and confirm it names your contribution.',good:true});return items;
   }
   function content(state,variantId=state.selectedVariantId) {
@@ -110,6 +127,19 @@ const ProofCore = (() => {
     return {name:trim(state.contact.name),contact:['location','email','phone','linkedin','portfolio'].map(key=>trim(state.contact[key])).filter(Boolean),headline:trim(current.headline),summary:trim(current.summary),sections};
   }
   function countWords(state,variantId=state.selectedVariantId) { const result=content(state,variantId);return [result.name,...result.contact,result.headline,result.summary,...result.sections.flatMap(section=>[section.title,...section.entries.flatMap(entry=>[entry.title,entry.sub,...entry.bullets])])].join(' ').trim().split(/\s+/).filter(Boolean).length; }
+  function pageEstimate(state,variantId=state.selectedVariantId) {
+    const current=variant(state,variantId),result=content(state,variantId),words=countWords(state,variantId);
+    const entries=result.sections.reduce((n,s)=>n+s.entries.length,0),bullets=result.sections.reduce((n,s)=>n+s.entries.reduce((m,e)=>m+e.bullets.length,0),0);
+    // Approximate one-page capacity accounting for headings, entry headers, and spacing density.
+    const units=words+(result.sections.length*18)+(entries*14)+(bullets*6)+(result.headline?12:0);
+    const capacity=current.density==='compact'?720:610;
+    const ratio=units/capacity;
+    if(words===0)return {words,ratio:0,status:'empty',label:'No content yet'};
+    if(ratio<0.35)return {words,ratio,status:'short',label:'Early draft (~1 page)'};
+    if(ratio<=0.92)return {words,ratio,status:'one-page',label:'Fits ~1 page'};
+    if(ratio<=1.08)return {words,ratio,status:'tight',label:'Near 1-page limit'};
+    return {words,ratio,status:'long',label:'May spill past 1 page'};
+  }
   function assessments(state) { const current=variant(state),projected=content(state),visible=new Set(projected.sections.flatMap(section=>section.entries.flatMap(entry=>entry.bulletIds))),included=cards(state).filter(item=>visible.has(item.contribution.id));return [
     {name:'Make it easy to reach you',ready:!!trim(state.contact.name)&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trim(state.contact.email)),description:'Add your name and a valid email address.',step:'details'},
     {name:'Give your education context',ready:state.education.some(item=>trim(item.school)&&trim(item.degree)),description:'Include your school and degree or program.',step:'education'},
@@ -125,6 +155,8 @@ const ProofCore = (() => {
     const email=trim(state.contact.email);
     if(!email)add('contact-email','missing','Add an email address.','Choose an address you check regularly so someone can reach you.',contactTarget('email'));
     else if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))add('contact-email','review','Check your email address.','Include a name, an @ sign, and a domain, such as you@example.com.',contactTarget('email'));
+    if(trim(state.contact.linkedin)&&!isClickableURL(state.contact.linkedin))add('contact-linkedin','review','Check your LinkedIn link.','Use a web link such as linkedin.com/in/your-name without spaces so it stays clickable in Word.',contactTarget('linkedin'));
+    if(trim(state.contact.portfolio)&&!isClickableURL(state.contact.portfolio))add('contact-portfolio','review','Check your portfolio link.','Use a web address such as yourname.com without spaces so it stays clickable in Word.',contactTarget('portfolio'));
 
     const educationEntries=state.education.filter(item=>trim(item.school)||trim(item.degree));
     if(!educationEntries.length)add('education-empty','missing','Add your education context.','A school and degree or program help readers understand your preparation.',{page:'education',action:'add-education'});
@@ -136,6 +168,7 @@ const ProofCore = (() => {
     }
 
     const included=cards(state).filter(({contribution:claim})=>selected.has(claim.id)&&trim(own(current.overrides,claim.id)?current.overrides[claim.id]:claim.text));
+    const includedIds=new Set(included.map(item=>item.contribution.id));
     if(!included.length)add('contributions-empty','missing','Select a finished contribution.','Build or write one bullet in My evidence, then choose it for this version.',{page:'library'});
     const checkedExperiences=new Set(),wordings=new Map();
     for(const {experience,contribution:claim} of included) {
@@ -144,6 +177,7 @@ const ProofCore = (() => {
         checkedExperiences.add(experience.id);
         const target=key=>({page:'library',entity:'experience',id:experience.id,key});
         if(!trim(experience.role)&&!trim(experience.organization))add('experience-context-'+experience.id,'missing','Name this experience.','Add a project, employer, organization, or role so the selected work has context.',target('organization'));
+        else if(!trim(experience.role)&&trim(experience.organization))add('experience-role-'+experience.id,'review','Add your role for '+trim(experience.organization)+'.','Naming your role (for example, Student Researcher or Team Member) clarifies your part.',target('role'));
         if(!trim(experience.dates))add('experience-dates-'+experience.id,'review','Add dates when you can.','Dates help readers place '+(trim(experience.organization)||trim(experience.role)||'this experience')+' in your timeline.',target('dates'));
       }
       const claimTarget=key=>adapted?{page:'library',action:'version-wording',id:claim.id}:{page:'library',entity:'contribution',id:claim.id,key};
@@ -155,29 +189,94 @@ const ProofCore = (() => {
       else wordings.set(key,claim.id);
     }
     if(!state.skills.some(skill=>current.skillIds.includes(skill.id)&&trim(skill.name)))add('skills-empty','missing','Select a named skill.','Choose an existing tool, method, or language you can discuss, or add one you have practiced.',{page:'skills',action:'add-skill'});
+    if(current.requirements.length) {
+      const unmet=current.requirements.filter(r=>!r.contributionIds.some(id=>includedIds.has(id))).length;
+      if(unmet)add('requirements-unmet','review',unmet+' opportunity requirement'+(unmet===1?' has':'s have')+' no included evidence yet.','Review your mapped requirements in Resume versions and include supporting evidence where you have it.',{page:'versions'});
+    }
     return issues;
   }
   const ALIASES = [
-    {terms:['excel','microsoft excel'],signals:['excel','microsoft excel']},
-    {terms:['canva'],signals:['canva']},
-    {terms:['google analytics','ga4'],signals:['google analytics','ga4']},
-    {terms:['python'],signals:['python']},
-    {terms:['sql'],signals:['sql']},
-    {terms:['javascript'],signals:['javascript']},
-    {terms:['data analysis','data analytics','analyze data','analyse data'],signals:['data analysis','data analytics','analyzed','analysed','pivot tables','statistical analysis']},
+    {terms:['excel','microsoft excel'],signals:['excel','microsoft excel','pivot tables','vlookup','xlookup']},
+    {terms:['google sheets','sheets'],signals:['google sheets','spreadsheet','spreadsheets','excel']},
     {terms:['spreadsheets','spreadsheet'],signals:['excel','google sheets','spreadsheet','pivot tables']},
-    {terms:['social media','social marketing'],signals:['social media','instagram','facebook','tiktok','linkedin campaign','content calendar']},
-    {terms:['content creation','content development'],signals:['content calendar','copywriting','canva','campaign mockups','wrote','video editing']},
-    {terms:['customer service','customer support'],signals:['customer service','customer questions','customer order','returns guide','customer support']},
-    {terms:['project management','project coordination'],signals:['project plan','timeline','coordinated','volunteer assignments','project management']},
-    {terms:['research','market research'],signals:['research','survey','interviewed','interviews','primary sources']},
-    {terms:['communication','communications'],signals:['presented','presentation','explained','guide','instructions']},
-    {terms:['leadership'],signals:['led','co-led','coordinated','trained','mentored','organized an event']}
+    {terms:['canva'],signals:['canva','flyer','mockups','social graphics']},
+    {terms:['google analytics','ga4','web analytics'],signals:['google analytics','ga4','web analytics','traffic']},
+    {terms:['tableau','power bi','data visualization','dashboards','dashboard'],signals:['tableau','power bi','dashboard','visualized','charts','graphs']},
+    {terms:['python'],signals:['python','pandas','jupyter']},
+    {terms:['sql','database','databases'],signals:['sql','mysql','postgresql','sqlite','queries','database']},
+    {terms:['javascript','js','web development'],signals:['javascript','html','css','react','node','web']},
+    {terms:['r','spss','stata','statistical','statistics'],signals:['spss','stata','statistical','regression','hypothesis','qualtrics']},
+    {terms:['qualtrics','surveys','survey'],signals:['qualtrics','google forms','survey','questionnaire','respondents']},
+    {terms:['data analysis','data analytics','analyze data','analyse data'],signals:['data analysis','data analytics','analyzed','analysed','pivot tables','statistical analysis','dataset','cleaned']},
+    {terms:['social media','social marketing'],signals:['social media','instagram','facebook','tiktok','linkedin campaign','content calendar','posts']},
+    {terms:['digital marketing','paid media','paid search','google ads','meta ads','sem','ppc'],signals:['digital marketing','google ads','meta ads','ad campaign','paid search','keyword','campaign','kpi','budget allocation']},
+    {terms:['seo','search engine optimization'],signals:['seo','keywords','search','metadata','organic traffic']},
+    {terms:['email marketing','crm','hubspot','salesforce','mailchimp'],signals:['email campaign','newsletter','hubspot','salesforce','mailchimp','crm']},
+    {terms:['content creation','content development','copywriting'],signals:['content calendar','copywriting','canva','campaign mockups','wrote','drafted','video editing','blog','copy']},
+    {terms:['design','graphic design','adobe','photoshop','illustrator','figma'],signals:['figma','photoshop','illustrator','indesign','adobe','canva','typography','layout','wireframe','mockup']},
+    {terms:['presentations','powerpoint','google slides','public speaking','pitch'],signals:['presented','presentation','powerpoint','google slides','pitch','deck','slides']},
+    {terms:['writing','editing','proofreading','technical writing'],signals:['wrote','drafted','edited','annotated','report','brief','guide','documentation']},
+    {terms:['customer service','customer support','client service','hospitality'],signals:['customer service','customer questions','customer order','returns guide','customer support','guests','clients','front desk']},
+    {terms:['sales','merchandising','retail','point of sale'],signals:['sales','retail','pos','inventory','stock checks','merchandising','upsell']},
+    {terms:['budgeting','budget','finance','accounting','financial','bookkeeping','cost'],signals:['budget','budgeting','cost','expenses','financial','reconciled','invoices','forecast','ledger']},
+    {terms:['project management','project coordination','operations','logistics'],signals:['project plan','timeline','coordinated','volunteer assignments','project management','checklist','workflow','schedule','operations']},
+    {terms:['event planning','events','event coordination'],signals:['event','check in','attendees','networking event','registration','venue','logistics']},
+    {terms:['research','market research','user research','qualitative','quantitative'],signals:['research','survey','interviewed','interviews','primary sources','audience','focus group','findings']},
+    {terms:['communication','communications'],signals:['presented','presentation','explained','guide','instructions','clarified','summarized','translated']},
+    {terms:['leadership','supervising','management'],signals:['led','co-led','coordinated','trained','mentored','organized an event','onboarding','shift lead']},
+    {terms:['teamwork','collaboration','collaborate','cross functional'],signals:['collaborated','team','co-led','joint','shared','peer review','partnered']},
+    {terms:['training','onboarding','tutoring','teaching','mentoring'],signals:['trained','onboarding','tutoring','tutored','mentored','guided','workshop','walked']},
+    {terms:['spanish','bilingual','translation','multilingual'],signals:['spanish','bilingual','translated','translation','interpreted']},
+    {terms:['cad','solidworks','autocad','engineering','prototyping','prototype'],signals:['cad','solidworks','autocad','prototype','modeled','fit tests','schematic','circuit','matlab']},
+    {terms:['laboratory','lab','experiment','clinical','scientific'],signals:['laboratory','lab','experiment','measurements','protocol','specimen','results table']},
+    {terms:['git','github','software','programming','coding'],signals:['git','github','programmed','built','coded','tested','debugged','script','java','python','javascript']}
   ];
   function searchText(value) { return trim(value).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim(); }
   function phrase(haystack,needle) { return !!needle&&(' '+haystack+' ').includes(' '+needle+' '); }
-  function requirementMatches(state,requirementText) { const requirement=searchText(requirementText);if(!requirement)return [];const matchingAliases=ALIASES.filter(group=>group.terms.some(term=>phrase(requirement,searchText(term))));return cards(state).filter(({contribution:claim})=>{const haystack=searchText([claim.text,...claim.tags].join(' '));return trim(claim.text)&&(phrase(haystack,requirement)||matchingAliases.some(group=>group.signals.some(signal=>phrase(haystack,searchText(signal)))));}).map(item=>item.contribution.id); }
-  function rehearsal(item,text=item.text) { const questions=['What was the situation, and who needed this work?','What were you personally responsible for?','Walk through one decision or tradeoff you made.','What did you deliver, and who used it?','What would you change if you did it again?'];if(hasNumericQuantity(text))questions.splice(4,0,'How was each number measured or estimated? Does it describe the scope of your work or an observed change?');if(item.attribution==='team'||item.attribution==='support')questions.splice(2,0,'What did the team accomplish, and which part did you own or support?');questions.push('What evidence or person could help you explain this claim?');return questions; }
+  function requirementMatches(state,requirementText) {
+    const requirement=searchText(requirementText);if(!requirement)return [];
+    const matchingAliases=ALIASES.filter(group=>group.terms.some(term=>phrase(requirement,searchText(term))));
+    const matchingSkills=state.skills.filter(skill=>{
+      const full=searchText(skill.name),base=searchText(skill.name.replace(/\([^)]*\)/g,''));
+      return (full.length>=2&&phrase(requirement,full))||(base.length>=2&&phrase(requirement,base));
+    });
+    const skillLinkedIds=new Set(matchingSkills.flatMap(skill=>skill.contributionIds));
+    const skillPhrases=matchingSkills.flatMap(skill=>[searchText(skill.name),searchText(skill.name.replace(/\([^)]*\)/g,''))].filter(s=>s.length>=2));
+    return cards(state).filter(({contribution:claim})=>{
+      const haystack=searchText([claim.text,...claim.tags].join(' '));
+      return trim(claim.text)&&(
+        phrase(haystack,requirement)||
+        matchingAliases.some(group=>group.signals.some(signal=>phrase(haystack,searchText(signal))))||
+        skillLinkedIds.has(claim.id)||
+        skillPhrases.some(sp=>phrase(haystack,sp))
+      );
+    }).map(item=>item.contribution.id);
+  }
+  function extractRequirements(text,existing=[]) {
+    const known=new Set(existing.map(item=>searchText(item)).filter(Boolean));
+    const results=[];
+    for(const raw of String(text??'').split(/\r?\n+/)) {
+      const cleaned=raw.replace(/^\s*(?:[•▪◦·*+\-–—]|\d+[.)]|[a-zA-Z][.)])\s+/,'').trim();
+      if(cleaned.length<12||cleaned.length>LIMITS.field)continue;
+      if(/:$/.test(cleaned)&&cleaned.split(/\s+/).length<=6)continue;
+      const key=searchText(cleaned);
+      if(!key||known.has(key))continue;
+      known.add(key);
+      results.push(cleaned);
+      if(results.length>=40)break;
+    }
+    return results;
+  }
+  function rehearsal(item,text=item.text,status='') {
+    const questions=['What was the situation, and who needed this work?','What were you personally responsible for?','Walk through one decision or tradeoff you made.','What did you deliver, and who used it?','What would you change if you did it again?'];
+    if(hasNumericQuantity(text))questions.splice(4,0,'How was each number measured or estimated? Does it describe the scope of your work or an observed change?');
+    if(item.attribution==='team'||item.attribution==='support')questions.splice(2,0,'What did the team accomplish, and which part did you own or support?');
+    if(status==='simulation')questions.push('Since this was a simulation, what assumptions did you make, and what would you monitor first in a live setting?');
+    else if(status==='proposal')questions.push('Since this was a proposal, how did you justify your recommendation, and what would you test first?');
+    else if(status==='prototype')questions.push('What feedback or constraints shaped this prototype, and what would you improve next?');
+    questions.push('What evidence or person could help you explain this claim?');
+    return questions;
+  }
   function metric(before,after) { const numeric=(value,label)=>{if(typeof value!=='number'&&typeof value!=='string'||typeof value==='string'&&!value.trim())throw new Error('Enter a finite '+label+' value.');const result=Number(value);if(!Number.isFinite(result))throw new Error('Enter a finite '+label+' value.');return result;};const first=numeric(before,'before'),last=numeric(after,'after'),difference=last-first,percent=first===0?null:difference/Math.abs(first)*100;if(!Number.isFinite(difference)||percent!==null&&!Number.isFinite(percent))throw new Error('Those values exceed the calculator range.');return {difference:Number(difference.toPrecision(15)),percent:percent===null?null:Number(percent.toPrecision(15))}; }
   function normalizeHandoff(raw) {
     record(raw,'Evidence handoff');knownKeys(raw,['app','version','title','source','status','contributions'],'Evidence handoff');if(raw.app!=='proof-evidence'||raw.version!==1)fail('Choose a proof-evidence version 1 handoff.');const title=string(raw.title,LIMITS.field,'Project title');if(!trim(title))fail('The evidence handoff needs a project title.');if(!own(raw,'source')||!own(raw,'status'))fail('The evidence handoff needs a source and project status.');const source=choice(raw.source,Object.keys(SOURCES),'Evidence source'),status=choice(raw.status,STATUSES,'Evidence status');const input=list(raw.contributions,LIMITS.contributionsPerExperience,'Handoff contributions');if(!input.length)fail('The evidence handoff needs at least one contribution.');const result=experience(source);result.organization=title;result.status=status;result.contributions=input.map(rawClaim=>{record(rawClaim,'Handoff contribution');knownKeys(rawClaim,['text','action','method','result','evidence','reflection'],'Handoff contribution');const claim=contribution();for(const key of ['text','action','method','result','evidence','reflection'])claim[key]=string(rawClaim[key],['evidence','reflection'].includes(key)?LIMITS.note:LIMITS.text,'Handoff '+key);if(!trim(claim.text)&&!trim(claim.action))fail('Each handoff contribution needs an action or finished text.');if(!trim(claim.text))claim.text=draft(claim);if(claim.text.length>LIMITS.text)fail('One assembled handoff bullet exceeds '+LIMITS.text+' characters.');return claim;});return [result];
@@ -189,5 +288,5 @@ const ProofCore = (() => {
     const campus=experience('campus');Object.assign(campus,{role:'Event Volunteer',organization:'Student Business Society',dates:'September 2025 to May 2026'});const fifth=contribution();Object.assign(fifth,{text:'Coordinated check-in for a campus networking event with 70 attendees and prepared name tags and registration materials.',reviewed:true});campus.contributions=[fifth];state.experiences=[project,work,campus];state.skills=[{id:id(),name:'Excel (pivot tables)',category:'tools',practice:'independent',contributionIds:[first.id]},{id:id(),name:'Canva',category:'tools',practice:'repeated',contributionIds:[second.id]},{id:id(),name:'Survey analysis',category:'methods',practice:'independent',contributionIds:[first.id]},{id:id(),name:'English (fluent), Spanish (conversational)',category:'languages',practice:'',contributionIds:[]}];const current=variant(state);current.contributionIds=cards(state).map(item=>item.contribution.id);current.skillIds=state.skills.map(item=>item.id);return state;
   }
   function template() { const state=blank();state.contact={name:'YOUR NAME',email:'you@example.com',phone:'Your phone',location:'City, State',linkedin:'',portfolio:'Your portfolio URL'};state.education=[{...education(),school:'University or college',degree:'Degree and major',dates:'Expected graduation month and year',courses:'Selected courses relevant to your interests'}];const project=experience('course');project.role='Your project role';project.organization='Project or course name';project.dates='Month Year';project.contributions=[{...contribution(),text:'Describe what you created, analyzed, organized, or improved.'},{...contribution(),text:'Explain your method and what you delivered, using accurate details.'}];const work=experience('work');work.role='Your role';work.organization='Employer or organization';work.dates='Month Year to Month Year';work.contributions=[{...contribution(),text:'Name a specific contribution and who benefited from it.'}];state.experiences=[project,work];state.skills=[{id:id(),name:'Tools you can demonstrate',category:'tools',practice:'',contributionIds:[]},{id:id(),name:'Methods you have practiced',category:'methods',practice:'',contributionIds:[]}];const current=variant(state);current.contributionIds=cards(state).map(item=>item.contribution.id);current.skillIds=state.skills.map(item=>item.id);return state; }
-  return {ORDER,LABELS,SOURCES,LIMITS,STATUSES,PRACTICE,ATTRIBUTION,CATEGORIES,id,blank,education,experience,contribution,variantFactory,variant,cards,normalize,normalizeHandoff,draft,feedback,content,countWords,assessments,exportReview,requirementMatches,rehearsal,metric,sample,template,lines,esc};
+  return {ORDER,LABELS,SOURCES,LIMITS,STATUSES,PRACTICE,ATTRIBUTION,CATEGORIES,id,blank,education,experience,contribution,variantFactory,variant,cards,normalize,normalizeHandoff,draft,feedback,content,countWords,pageEstimate,assessments,exportReview,requirementMatches,extractRequirements,rehearsal,metric,sample,template,lines,esc,isClickableURL};
 })();

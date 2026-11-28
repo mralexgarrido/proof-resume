@@ -221,3 +221,60 @@ test('samples and templates are separate from blank state and public text is saf
 test('pure core contains no network APIs, external assets, or model calls',()=>{
   assert.doesNotMatch(source,/\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\s*\(|\bsendBeacon\s*\(/);assert.doesNotMatch(source,/<(?:script|img|iframe)[^>]+src=["']https?:/);
 });
+
+test('enhanced writing coaching catches gerund openings, internal pronouns, multi-line paste, vague scope, simulation claims, and finished-experience tense',()=>{
+  const claim=C.contribution();
+  assert.ok(C.feedback(claim,'Managing weekly stock checks across four product categories for the shift lead.').some(item=>/-ing/.test(item.text)));
+  assert.ok(C.feedback(claim,'Created a budget sheet that I shared with our club officers for approval.').some(item=>/personal pronouns/.test(item.text)));
+  assert.ok(C.feedback(claim,'Built a checklist for volunteers.\nTrained two new members on opening steps.').some(item=>/multiple lines/.test(item.text)));
+  assert.ok(C.feedback(claim,'Prepared various handouts for campus events during the fall semester.').some(item=>/various/.test(item.text)));
+  const sim=C.experience('course');sim.status='simulation';sim.dates='January to May 2025';
+  assert.ok(C.feedback(claim,'Generated $4,000 in sales and conversions for a campus cafe campaign.',sim).some(item=>/proposal or simulation/.test(item.text)));
+  assert.equal(C.feedback(claim,'Structured a simulated campaign budget and target conversion KPIs for a class exercise.',sim).some(item=>/proposal or simulation/.test(item.text)),false);
+  assert.ok(C.feedback(claim,'Analyze student survey responses in Excel for a course research project.',sim).some(item=>/past tense/.test(item.text)));
+  const ongoing=C.experience('work');ongoing.status='ongoing';ongoing.dates='June 2025 to Present';
+  assert.equal(C.feedback(claim,'Organize weekly stock checks across four categories for the shift lead.',ongoing).some(item=>/past tense/.test(item.text)),false);
+});
+
+test('export review flags unclickable links, missing role on named experiences, and unmet opportunity requirements',()=>{
+  const state=C.sample(),current=C.variant(state);
+  state.contact.linkedin='linkedin profile with spaces';
+  state.contact.portfolio='not-a-domain';
+  state.experiences[0].role='';
+  current.requirements.push({id:C.id(),text:'Experience with Tableau dashboards',contributionIds:[]});
+  const issues=C.exportReview(state);
+  assert.equal(issues.find(i=>i.id==='contact-linkedin')?.target.key,'linkedin');
+  assert.equal(issues.find(i=>i.id==='contact-portfolio')?.target.key,'portfolio');
+  assert.equal(issues.find(i=>i.id==='experience-role-'+state.experiences[0].id)?.target.key,'role');
+  assert.equal(issues.find(i=>i.id==='requirements-unmet')?.target.page,'versions');
+  assert.equal(C.isClickableURL('linkedin.com/in/jordan-rivera'),true);
+  assert.equal(C.isClickableURL('javascript:alert(1)'),false);
+});
+
+test('extractRequirements parses pasted bullet lists cleanly and requirementMatches uses student skills without reading private notes',()=>{
+  const posting='Qualifications:\n• Analyze marketing survey data in Qualtrics\n- Build weekly dashboards in Tableau\n• Analyze marketing survey data in Qualtrics\nShort\n1. Coordinate campus event logistics and vendor schedules';
+  const extracted=C.extractRequirements(posting,['Build weekly dashboards in Tableau']);
+  assert.deepEqual(plain(extracted),['Analyze marketing survey data in Qualtrics','Coordinate campus event logistics and vendor schedules']);
+
+  const state=C.blank(),exp=C.experience('course'),c1=C.contribution(),c2=C.contribution();
+  c1.text='Built an interactive customer segmentation dashboard for a marketing class.';
+  c2.text='Prepared weekly meeting notes for a student organization.';c2.evidence='Used Qualtrics and Tableau privately';
+  exp.contributions=[c1,c2];state.experiences=[exp];
+  state.skills.push({id:C.id(),name:'Qualtrics (survey logic)',category:'tools',practice:'independent',contributionIds:[c1.id]});
+  assert.deepEqual(plain(C.requirementMatches(state,'Proficiency in Qualtrics')),[c1.id]);
+  assert.deepEqual(plain(C.requirementMatches(state,'Tableau dashboards')),[c1.id]);
+  assert.equal(C.requirementMatches(state,'Qualtrics').includes(c2.id),false);
+});
+
+test('stage-aware rehearsal prompts and approximate page estimation reflect student context',()=>{
+  const claim=C.contribution();claim.text='Prepared a campaign measurement brief for a class exercise.';
+  assert.ok(C.rehearsal(claim,claim.text,'simulation').some(q=>/simulation/.test(q)));
+  assert.ok(C.rehearsal(claim,claim.text,'proposal').some(q=>/proposal/.test(q)));
+  assert.ok(C.rehearsal(claim,claim.text,'prototype').some(q=>/prototype/.test(q)));
+  assert.equal(C.pageEstimate(C.blank()).status,'empty');
+  assert.equal(C.pageEstimate(C.sample()).status,'one-page');
+  const longState=C.sample(),v=C.variant(longState);
+  for(let i=0;i<18;i++){const extra=C.contribution();extra.text='Developed a detailed marketing research analysis and presented structured campaign recommendations to faculty stakeholders across multiple review sessions.';longState.experiences[0].contributions.push(extra);v.contributionIds.push(extra.id);}
+  assert.equal(C.pageEstimate(longState).status,'long');
+});
+

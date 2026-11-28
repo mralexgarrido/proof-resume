@@ -11,7 +11,8 @@
   let undo = [], redo = [], snapshots = [], pendingImport = null, importMode = 'backup', importRequest = 0, editSession = null, modalReturn = null;
   let discovery = null, lens = null, exampleIndex = 0, interviewId = null, timerHandle = null, elapsed = 0;
   let projectCategory = 'All', hideInterviewNotes = false, draftModalCardId = null;
-  const interviewChecks = new Map(), exportChecks = new Map();
+  let guideTab = 'scan', labIndex = 0, sampleXray = true, sampleVariantIndex = 0, exampleMode = false, preExampleSnapshot = null;
+  const interviewChecks = new Map(), exportChecks = new Map(), labAnswers = new Map();
   try {
     lastStored = localStorage.getItem(KEY);
     const old = !lastStored ? localStorage.getItem(OLD_KEY) : null;
@@ -169,12 +170,28 @@
     $('#progress').setAttribute('aria-valuenow',count); $('#progress').setAttribute('aria-valuemax',a.length);
     $('#progress-fill').style.width = (count/a.length*100)+'%';
   }
+  function hasUserWork() {
+    return !!(cards().length||state.contact.name.trim()||state.contact.email.trim()||state.education.length||state.skills.length||state.extras.trim());
+  }
+  function exampleBannerHTML() {
+    if(!exampleMode)return '';
+    return '<div class="example-banner" role="region" aria-label="Working example mode"><strong>Exploring fictional working example (Jordan Rivera)</strong><p>Click through My evidence, Skills, Resume versions (General vs. Digital Marketing Internship), and Interview practice to see how raw facts, tailored bullets, and 60-second stories connect.</p><div class="button-group">'+(preExampleSnapshot?'<button class="btn compact primary" data-action="exit-example">Return to my previous work</button>':'')+'<button class="btn compact '+(preExampleSnapshot?'':'primary')+'" data-action="start-own-blank">Start my own blank resume</button><button class="btn compact" data-action="sample-preview">Why this example works</button><button class="btn compact" data-action="guide">Open Field Guide</button></div></div>';
+  }
+  function stepGuideHTML(key) {
+    const g=P.stepGuides?.[key];if(!g)return '';
+    const chapterMap={discover:'student-work',details:'scan',education:'scan',library:'anatomy',skills:'tailoring',versions:'tailoring',interview:'interview',finish:'scan'};
+    return '<details class="step-guide"><summary><span><strong>Coaching tip:</strong> '+esc(g.title)+'</span><span class="guide-badge">How this works</span></summary><div class="step-guide-body"><p>'+esc(g.summary)+'</p><ul>'+g.bullets.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul><div class="step-guide-actions"><button class="btn link" data-action="guide" data-tab="'+chapterMap[key]+'">Open Resume Field Guide →</button><button class="btn link" data-action="guide" data-tab="lab">Practice spotting strong bullets →</button></div></div></details>';
+  }
+  function anatomyHTML(c,text=c.text) {
+    return C.anatomy(c,text).map(part=>'<span class="anatomy-pill '+(part.ready?'ready':'')+'">'+(part.ready?'✓ ':'○ ')+esc(part.label)+'</span>').join('');
+  }
   function banner() {
-    if (conflict) return '<div class="notice" role="status"><strong>Another tab has saved changes.</strong> Your current edits are still here. Save a backup, then choose which work to continue.<br><button class="btn compact" data-action="backup">Back up this draft</button><button class="btn compact" data-action="load-other">Open saved changes</button><button class="btn compact" data-action="keep-current">Keep this draft instead</button></div>';
-    if (storageError) return '<div class="notice">'+esc(storageError)+'<br><button class="btn compact" data-action="recover-raw">Download saved copy</button><button class="btn compact" data-action="data">Manage saved work</button></div>';
-    if (historyError) return '<div class="notice">'+esc(historyError)+'<br><button class="btn compact" data-action="recover-history">Download restore-point copy</button><button class="btn compact" data-action="data">Backup &amp; restore</button></div>';
-    if (notice) return '<div class="notice good">'+esc(notice)+' <button class="btn link" data-action="dismiss">Dismiss</button></div>';
-    return '';
+    let top='';
+    if (conflict) top='<div class="notice" role="status"><strong>Another tab has saved changes.</strong> Your current edits are still here. Save a backup, then choose which work to continue.<br><button class="btn compact" data-action="backup">Back up this draft</button><button class="btn compact" data-action="load-other">Open saved changes</button><button class="btn compact" data-action="keep-current">Keep this draft instead</button></div>';
+    else if (storageError) top='<div class="notice">'+esc(storageError)+'<br><button class="btn compact" data-action="recover-raw">Download saved copy</button><button class="btn compact" data-action="data">Manage saved work</button></div>';
+    else if (historyError) top='<div class="notice">'+esc(historyError)+'<br><button class="btn compact" data-action="recover-history">Download restore-point copy</button><button class="btn compact" data-action="data">Backup &amp; restore</button></div>';
+    else if (notice) top='<div class="notice good">'+esc(notice)+' <button class="btn link" data-action="dismiss">Dismiss</button></div>';
+    return top+exampleBannerHTML();
   }
   function targetButton(target,label,classes='btn') {
     return '<button class="'+classes+'" data-action="review-target" data-target="'+esc(JSON.stringify(target))+'">'+esc(label)+'</button>';
@@ -211,15 +228,18 @@
   function discoverView() {
     const total=cards().length,toReview=cards().filter(({contribution:c})=>!!textFor(c).trim()&&!reviewedFor(c)).length;
     return head('01 / START WITH WHAT YOU KNOW','You have more to work with<br>than you think.','You do not need the perfect words yet. Choose somewhere you contributed, then capture one real moment.')+
+      stepGuideHTML('discover')+
       continueCard()+
       '<div class="source-grid">'+Object.entries(C.SOURCES).map(([key,s])=>'<button class="source-card" data-action="discover-source" data-source="'+key+'"><span class="source-icon" aria-hidden="true">'+({course:'▤',work:'▣',campus:'◎',volunteer:'♡',personal:'✦',community:'⌂'}[key])+'</span><span class="plus" aria-hidden="true">+</span><strong>'+esc(s.label)+'</strong><p>'+esc(s.description)+'</p></button>').join('')+'</div>'+
       '<div class="insight"><div><strong>A useful contribution can be ordinary.</strong><p>Think of something you made clearer, organized, finished, maintained, or helped someone understand. We will help you find the details.</p></div></div>'+
-      '<div class="page-actions"><button class="btn" data-action="examples">Show me examples</button><button class="btn" data-action="projects">Help me build new evidence</button><button class="btn" data-action="import-assignment">Open an assignment file</button></div>'+
+      '<section class="learning-callout"><p class="eyebrow">WORKING EXAMPLE &amp; STUDENT FIELD GUIDE</p><h2>Learn from a complete student project—and take the playbook home.</h2><p>Explore Jordan Rivera’s fictional working project (with course proposals, a paid-search simulation, retail work, two tailored resume versions, and 60-second interview notes), or practice upgrading bullets in the Field Guide.</p><div class="button-group">'+(exampleMode?'':'<button class="btn primary" data-action="load-working-example">Explore working example in studio</button>')+'<button class="btn" data-action="sample-preview">Annotated sample resume</button><button class="btn" data-action="guide">Field guide &amp; practice lab</button><button class="btn" data-action="export-guide">Download take-home guide (.docx)</button></div></section>'+
+      '<div class="page-actions"><button class="btn" data-action="examples">Before &amp; after examples</button><button class="btn" data-action="projects">Help me build new evidence</button><button class="btn" data-action="import-assignment">Open an assignment file</button></div>'+
       (total?'<p class="subtle-note">You have '+total+' contribution'+(total===1?'':'s')+' across '+state.experiences.length+' experience'+(state.experiences.length===1?'':'s')+(toReview?' ('+toReview+' to review)':'')+'. <button class="btn link" data-action="navigate" data-page="library">Continue working on them →</button></p>':'')+next(null,'details','Add my details');
   }
   function detailsView() {
     const c=state.contact;
     return head('02 / YOUR INTRODUCTION','Make it easy to reach you.','These details are shared across your resume versions. Add only the contact information you want employers to see.')+
+      stepGuideHTML('details')+
       '<div class="field-grid">'+field('contact','shared','name','Full name',c.name,{wide:true,auto:'name',max:C.LIMITS.contact,placeholder:'The name you use professionally'})+
       field('contact','shared','email','Email address',c.email,{type:'email',auto:'email',max:C.LIMITS.contact,placeholder:'you@example.com'})+
       field('contact','shared','phone','Phone',c.phone,{optional:true,type:'tel',auto:'tel',max:C.LIMITS.contact})+
@@ -233,6 +253,7 @@
   }
   function educationView() {
     return head('03 / EDUCATION','Build on what you are learning.','Add your current program and relevant studies. Use the arrows to put the most recent entry first.')+
+      stepGuideHTML('education')+
       state.education.map((e,i)=>'<div class="card"><div class="card-title"><h2>'+esc(e.school || 'School or program')+'</h2><div class="education-actions"><button class="icon-btn" data-action="move-education" data-id="'+e.id+'" data-dir="-1" aria-label="Move education up" '+(i===0?'disabled':'')+'>↑</button><button class="icon-btn" data-action="move-education" data-id="'+e.id+'" data-dir="1" aria-label="Move education down" '+(i===state.education.length-1?'disabled':'')+'>↓</button><button class="btn subtle compact danger" data-action="remove-education" data-id="'+e.id+'">Remove</button></div></div><div class="field-grid">'+
       field('education',e.id,'school','School or institution',e.school,{wide:true,placeholder:'University or college name'})+
       field('education',e.id,'degree','Degree and major',e.degree,{wide:true,placeholder:'Bachelor of Business Administration in Marketing'})+
@@ -240,7 +261,7 @@
       field('education',e.id,'location','Location',e.location,{optional:true})+
       field('education',e.id,'gpa','GPA',e.gpa,{optional:true,placeholder:'3.7 / 4.0',hint:'Include the scale, or leave this out.'})+
       field('education',e.id,'honors','Honors or distinction',e.honors,{optional:true})+
-      field('education',e.id,'courses','Relevant coursework',e.courses,{optional:true,wide:true,hint:'Select courses that help explain your preparation.'})+'</div></div>').join('')+
+      field('education',e.id,'courses','Relevant coursework',e.courses,{optional:true,wide:true,hint:'List human-readable course titles (such as Marketing Research), not bare catalog numbers.'})+'</div></div>').join('')+
       (!state.education.length?'<div class="empty-state"><h2>Your studies belong here.</h2><p>Add a degree, certificate program, or other relevant education.</p></div>':'')+
       '<button class="add-btn" data-action="add-education">+ Add education</button>'+next('details','library','Work on my evidence');
   }
@@ -249,6 +270,7 @@
     return '<div class="contribution-edit" id="edit-'+c.id+'">'+
       field('contribution',c.id,'text',override?'Shared resume bullet':'Your resume bullet',c.text,{area:true,finished:true,max:C.LIMITS.text,hint:override?'Shared wording is available to your other versions. Review the adapted wording below for the current resume.':'Edit in your own voice. Versions without adapted wording use this shared bullet.'})+
       '<p class="word-count" id="words-'+c.id+'">'+c.text.trim().split(/\s+/).filter(Boolean).length+' words</p>'+
+      '<div class="anatomy-bar" id="anatomy-'+c.id+'" aria-label="Bullet building blocks">'+anatomyHTML(c,c.text)+'</div>'+
       (override?'<div class="notice">This resume version uses different wording for this accomplishment. <button class="btn link" data-action="version-wording" data-id="'+c.id+'">Review version wording</button></div>':'')+
       '<div class="feedback" id="feedback-'+c.id+'">'+C.feedback(c,c.text,e).map(x=>'<p class="'+(x.good?'good':'')+'">'+(x.good?'✓ ':'○ ')+esc(x.text)+'</p>').join('')+'</div>'+
       '<details '+(!c.text?'open':'')+'><summary>Find the facts behind the sentence</summary><div>'+
@@ -290,11 +312,12 @@
     const visible=e=>e.contributions.filter(c=>matchesLibraryMode(c)&&(!query||[e.role,e.organization].join(' ').toLowerCase().includes(query)||matching(c)));
     const entries=state.experiences.filter(e=>(filter==='all'||e.source===filter)&&(visible(e).length||(!e.contributions.length&&libraryMode==='all'&&(!query||[e.role,e.organization].join(' ').toLowerCase().includes(query)))));
     return head('04 / YOUR EVIDENCE COLLECTION','Keep the accomplishments.<br>Choose the best ones.','Collect work, projects, and everyday contributions here. Checked bullets appear in '+esc(v().name)+'. Everything else stays available for later.')+
+      stepGuideHTML('library')+
       versionSwitcher()+
       '<div class="toolbar"><label for="library-search" class="sr-only">Search your evidence</label><input id="library-search" value="'+esc(search)+'" placeholder="Find a project, skill, or contribution"><label for="library-filter" class="sr-only">Experience source</label><select id="library-filter"><option value="all">All experiences</option>'+Object.entries(C.SOURCES).map(([key,s])=>'<option value="'+key+'" '+(filter===key?'selected':'')+'>'+esc(s.label)+'</option>').join('')+'</select></div>'+
       '<div class="toolbar"><label for="library-mode">Show</label><select id="library-mode">'+[['all','All contributions'],['selected','In this resume'],['unselected','Not selected'],['review','Claims to review'],['draft','Draft memories']].map(([key,label])=>'<option value="'+key+'" '+(key===libraryMode?'selected':'')+'>'+label+'</option>').join('')+'</select><p class="subtle-note">'+entries.reduce((n,e)=>n+visible(e).length,0)+' of '+cards().length+' contributions shown</p></div>'+
       '<div class="page-actions"><button class="btn primary" data-action="choose-source">+ Find another experience</button><button class="btn" data-action="import-assignment">Open an assignment file</button><button class="btn" data-action="navigate" data-page="versions">Choose resume version</button></div>'+
-      (!state.experiences.length?'<div class="empty-state"><h2>Start with one real moment.</h2><p>A project, a shift at work, a club event, or a family responsibility can give you somewhere to begin.</p><button class="btn primary" data-action="choose-source">Find an experience</button></div>':
+      (!state.experiences.length?'<div class="empty-state"><h2>Start with one real moment.</h2><p>A project, a shift at work, a club event, or a family responsibility can give you somewhere to begin—or inspect the complete working example first.</p><div class="button-group"><button class="btn primary" data-action="choose-source">Find an experience</button><button class="btn" data-action="load-working-example">Explore working example</button></div></div>':
       !entries.length?'<div class="empty-state"><h2>No matching experiences yet.</h2><p>Try another word or select all experiences.</p></div>':'')+
       entries.map(e=>{
         const unnamed=!e.role.trim()&&!e.organization.trim();
@@ -340,6 +363,7 @@
   function skillsView() {
     const suggestions=evidenceTagSuggestions();
     return head('05 / SKILLS WITH CONTEXT','Know where you have used it.','Name concrete tools, methods, or languages. Connect them to your work so you can show what you have practiced.')+
+      stepGuideHTML('skills')+
       versionSwitcher()+
       (suggestions.length?'<div class="tag-strip"><strong>Themes from your evidence</strong><p class="subtle-note">Add a theme you tagged in My evidence as a skill and link its matching contributions automatically.</p><div class="lenses">'+suggestions.map(item=>'<button class="chip" data-action="add-skill-from-tag" data-tag="'+esc(item.label)+'">+ '+esc(item.label)+'</button>').join('')+'</div></div>':'')+
       state.skills.map((skill,i)=>'<article class="skills-card" id="skill-'+skill.id+'"><div class="card-title"><h2>'+esc(skill.name || 'A skill you can demonstrate')+'</h2><div class="education-actions"><button class="icon-btn" data-action="move-skill" data-id="'+skill.id+'" data-dir="-1" aria-label="Move skill up" '+(i===0?'disabled':'')+'>↑</button><button class="icon-btn" data-action="move-skill" data-id="'+skill.id+'" data-dir="1" aria-label="Move skill down" '+(i===state.skills.length-1?'disabled':'')+'>↓</button><button class="btn subtle compact danger" data-action="remove-skill" data-id="'+skill.id+'">Remove</button></div></div><div class="field-grid">'+
@@ -400,6 +424,7 @@
   }
   function versionsView() {
     return head('06 / RESUME VERSIONS','Choose what this opportunity<br>needs to see.','Keep a general resume and make focused versions. Your full evidence collection stays available while each version keeps its own selection and wording.')+
+      stepGuideHTML('versions')+
       '<div class="version-grid">'+state.variants.map(item=>'<button class="version-card '+(item.id===v().id?'active':'')+'" data-action="select-variant" data-id="'+item.id+'" aria-pressed="'+(item.id===v().id)+'"><strong>'+esc(item.name)+'</strong><p>'+item.contributionIds.length+' contributions · '+item.skillIds.length+' skills</p></button>').join('')+'</div>'+
       '<div class="page-actions"><button class="btn primary" data-action="new-variant">+ Create a version</button><button class="btn" data-action="duplicate-variant">Duplicate this version</button><button class="btn subtle danger" data-action="remove-variant" '+(state.variants.length===1?'disabled':'')+'>Remove this version</button></div>'+
       field('variant',v().id,'name','Name of this version',v().name,{max:C.LIMITS.contact,placeholder:'Marketing internship'})+
@@ -420,6 +445,7 @@
     const canPrefill=card&&(card.contribution.action.trim()||card.contribution.method.trim()||card.contribution.result.trim()||card.contribution.reflection.trim())&&(!card.contribution.interview.action.trim()||!card.contribution.interview.result.trim()||!card.contribution.interview.lesson.trim());
     const checks=card?(interviewChecks.get(card.contribution.id)||{a:false,b:false,c:false}):{a:false,b:false,c:false};
     return head('07 / INTERVIEW PRACTICE','Be ready to explain your words.','Choose a contribution and practice the story behind it. Your answers stay private and never appear on your resume.')+
+      stepGuideHTML('interview')+
       (!card?'<div class="empty-state"><h2>Your first story starts with a contribution.</h2><p>Finish one bullet in My evidence, then return here to practice explaining it.</p><button class="btn primary" data-action="navigate" data-page="library">Work on my evidence</button></div>':
       (selectedAvailable.length?'<p class="subtle-note">'+practicedCount+' of '+selectedAvailable.length+' selected contribution'+(selectedAvailable.length===1?' has':'s have')+' practice notes for '+esc(v().name)+'.</p>':'')+
       '<div class="field"><label for="practice-contribution">Contribution to practice</label><select id="practice-contribution">'+available.map(({experience:e,contribution:c})=>{
@@ -443,6 +469,7 @@
     const a=C.assessments(state),estimate=C.pageEstimate(state),words=estimate.words,selected=cards().filter(x=>chosen(x.contribution.id)&&textFor(x.contribution).trim());
     const checks=exportChecks.get(v().id)||{a:false,b:false};
     return head('08 / REVIEW AND EXPORT','Make it unmistakably yours.','Read the selected version as someone meeting you for the first time. Take an editable copy and check its final layout.')+
+      stepGuideHTML('finish')+
       (state.variants.length>1?versionSwitcher():'<p class="tag">'+esc(v().name)+'</p>')+
       '<p class="finish-intro mt16">'+a.filter(x=>x.ready).length+' of '+a.length+' foundations ready. These checks show the presence of basic content and your claim review.</p>'+
       a.map(item=>'<div class="check-card '+(item.ready?'ready':'')+'"><span class="check-icon" aria-hidden="true">'+(item.ready?'✓':'○')+'</span><div><h3>'+esc(item.name)+'</h3><p>'+esc(item.ready?'In place for this version.':item.description)+'</p></div><button class="btn subtle compact" data-action="navigate" data-page="'+item.step+'">'+(item.ready?'Edit':'Review')+'</button></div>').join('')+
@@ -456,7 +483,7 @@
       '<button class="btn primary" data-action="export-word">Download Word resume</button><div class="button-group"><button class="btn" data-action="print">Print / Save PDF</button><button class="btn" data-action="export-text">Download plain text</button><button class="btn" data-action="copy-text">Copy plain text</button><button class="btn" data-action="preview">Full preview</button></div>'+
       '<p class="subtle-note">'+(estimate.status==='long'?'This version may spill past one page. Select your most relevant evidence or try Compact spacing, and check page breaks. ':estimate.status==='tight'?'This version is near one page. Check the final page breaks in Word or print preview. ':'A focused first resume is often one page. ')+'Word and browser print can paginate differently. Review the downloaded file before submitting.</p></div>'+
       '<div class="review-list"><label class="check-label"><input type="checkbox" data-self-check="export" data-id="'+esc(v().id)+'" data-slot="a" '+(checks.a?'checked':'')+'><span>I read the wording aloud and checked names, dates, and measurements.</span></label><label class="check-label"><input type="checkbox" data-self-check="export" data-id="'+esc(v().id)+'" data-slot="b" '+(checks.b?'checked':'')+'><span>I checked that this version shows the evidence relevant to my opportunity.</span></label></div>'+
-      '<div class="page-actions"><button class="btn" data-action="backup">Save project backup</button><button class="btn" data-action="template">Download blank Word template</button><button class="btn" data-action="peer-review">Prepare a peer review copy</button></div>'+next('versions','discover','Find another experience');
+      '<div class="page-actions"><button class="btn" data-action="backup">Save project backup</button><button class="btn" data-action="template">Download blank Word template</button><button class="btn" data-action="export-guide">Download Field Guide (.docx)</button><button class="btn" data-action="peer-review">Prepare a peer review copy</button></div>'+next('versions','discover','Find another experience');
   }
   function resumeHTML(s=state,interactive=true) {
     const output=C.content(s),current=C.variant(s);
@@ -515,7 +542,7 @@
     if(!options.preserveImport){importRequest++;pendingImport=null;}
     const m=$('#modal');
     if (!m.open) modalReturn=document.activeElement;
-    m.className=options.preview?'dialog-preview':'';
+    m.className=options.preview?'dialog-preview':options.wide?'dialog-wide':'';
     m.innerHTML='<div class="dialog-head"><div><h2 id="modal-title">'+esc(title)+'</h2>'+(options.subtitle?'<p>'+esc(options.subtitle)+'</p>':'')+'</div><button class="icon-btn" data-action="close-modal" aria-label="Close dialog">×</button></div>'+body;
     if (!m.open) m.showModal();
     if (options.focus) $('#'+options.focus)?.focus();
@@ -560,7 +587,76 @@
     modal('From a responsibility to a contribution.',
       '<div class="example-tabs" role="group" aria-label="Fictional examples">'+P.examples.map((item,i)=>'<button class="chip '+(i===index?'active':'')+'" data-action="example" data-index="'+i+'" aria-pressed="'+(i===index)+'">'+esc(item.label)+'</button>').join('')+'</div>'+
       '<div class="example-block"><h3>The starting thought</h3><p>'+esc(x.before)+'</p><h3 class="mt16">With specific facts</h3><p>'+esc(x.after)+'</p><p class="small">'+esc(x.why)+'</p></div>'+
-      '<p class="subtle-note">Every example is fictional. Use the structure and your own facts.</p><div class="dialog-actions"><button class="btn" data-action="sample-preview">See a full sample resume</button><button class="btn primary" data-action="close-modal">Return to my work</button></div>');
+      '<p class="subtle-note">Every example is fictional. Use the structure and your own facts.</p><div class="dialog-actions"><button class="btn" data-action="sample-preview">Annotated sample resume</button><button class="btn" data-action="load-working-example">Explore working example in studio</button><button class="btn primary" data-action="close-modal">Return to my work</button></div>');
+  }
+  function guidePracticeLabHTML() {
+    const items=P.practiceLab||[];
+    if(!items.length)return '';
+    if(labIndex<0||labIndex>=items.length)labIndex=0;
+    const item=items[labIndex],picked=labAnswers.get(item.id);
+    const solved=[...labAnswers.entries()].filter(([qid,idx])=>items.find(q=>q.id===qid)?.options[idx]?.verdict==='stellar').length;
+    return '<div class="between flex wrap gap8"><strong>Practice Lab: Spot &amp; upgrade the bullet</strong><span class="tag '+(solved===items.length?'green':'')+'">'+solved+' of '+items.length+' stellar choices found</span></div>'+
+      '<p class="subtle-note">Choose the strongest, most credible revision for each real student scenario. Every choice explains why it helps or hurts.</p>'+
+      '<div class="lenses" role="group" aria-label="Practice scenarios">'+items.map((q,i)=>{
+        const ans=labAnswers.get(q.id),done=ans!==undefined&&q.options[ans]?.verdict==='stellar';
+        return '<button class="chip '+(i===labIndex?'active':'')+'" data-action="lab-scenario" data-index="'+i+'" aria-pressed="'+(i===labIndex)+'">'+(done?'✓ ':'')+'Scenario '+(i+1)+'</button>';
+      }).join('')+'</div>'+
+      '<div class="lab-card"><p class="eyebrow">'+esc(item.topic)+'</p><p class="mt16" style="font-size:.875rem;color:var(--ink)">'+esc(item.scenario)+'</p>'+
+      '<div class="lab-draft"><strong>Starting student draft:</strong> “'+esc(item.draft)+'”</div>'+
+      '<p class="small muted">Which revision makes the strongest, most defensible impression?</p>'+
+      '<div class="lab-options">'+item.options.map((opt,i)=>{
+        const isPicked=picked===i,showFeedback=picked!==undefined&&(isPicked||opt.verdict==='stellar');
+        const cls=isPicked?(opt.verdict==='stellar'?'chosen-stellar':'chosen-other'):'';
+        const badge=opt.verdict==='stellar'?'<span class="tag green">Stellar &amp; credible</span>':opt.verdict==='overclaim'?'<span class="tag amber">Overclaim risk</span>':'<span class="tag">Too vague</span>';
+        return '<button class="lab-option '+cls+'" data-action="lab-answer" data-index="'+i+'" aria-pressed="'+isPicked+'"><div>'+esc(opt.text)+'</div>'+(showFeedback?'<div class="lab-feedback">'+badge+' '+esc(opt.feedback)+'</div>':'')+'</button>';
+      }).join('')+'</div>'+
+      (picked!==undefined&&labIndex<items.length-1?'<div class="mt16"><button class="btn compact" data-action="lab-scenario" data-index="'+(labIndex+1)+'">Next scenario →</button></div>':'')+'</div>';
+  }
+  function guideModal(tab=guideTab) {
+    const chapters=P.guide||[];
+    guideTab=(tab==='lab'||chapters.some(c=>c.id===tab))?tab:(chapters[0]?.id||'scan');
+    const ch=chapters.find(c=>c.id===guideTab);
+    const tabsHTML='<div class="guide-tabs" role="group" aria-label="Field guide chapters">'+
+      chapters.map(c=>'<button class="chip '+(c.id===guideTab?'active':'')+'" data-action="guide-tab" data-tab="'+esc(c.id)+'" aria-pressed="'+(c.id===guideTab)+'">'+esc(c.label)+'</button>').join('')+
+      '<button class="chip '+(guideTab==='lab'?'active':'')+'" data-action="guide-tab" data-tab="lab" aria-pressed="'+(guideTab==='lab')+'">★ Practice Lab</button></div>';
+    let contentHTML='';
+    if(guideTab==='lab') contentHTML=guidePracticeLabHTML();
+    else if(ch) {
+      contentHTML='<h3>'+esc(ch.title)+'</h3><p class="guide-lead mt16">'+esc(ch.lead)+'</p>'+
+        (ch.formula?'<div class="formula-box">'+esc(ch.formula)+'</div>':'')+
+        (ch.points?.length?'<div class="guide-points">'+ch.points.map(pt=>'<div class="guide-point"><h3>'+esc(pt.heading)+'</h3><p>'+esc(pt.body)+'</p></div>').join('')+'</div>':'')+
+        (ch.progressions?.length?ch.progressions.map(prog=>'<div class="progression-card"><h3>'+esc(prog.context)+'</h3><div class="tier-row weak"><strong>1. Vague draft</strong>'+esc(prog.weak)+'</div><div class="tier-row solid"><strong>2. Clearer task</strong>'+esc(prog.solid)+'</div><div class="tier-row stellar"><strong>3. Stellar evidence</strong>'+esc(prog.stellar)+'</div><p class="small muted">'+esc(prog.why)+'</p></div>').join(''):'')+
+        ((ch.dos?.length||ch.donts?.length)?'<div class="do-dont-grid">'+(ch.dos?.length?'<div class="do-box"><h3>✓ What works</h3><ul>'+ch.dos.map(d=>'<li>'+esc(d)+'</li>').join('')+'</ul></div>':'')+(ch.donts?.length?'<div class="dont-box"><h3>✕ What to avoid</h3><ul>'+ch.donts.map(d=>'<li>'+esc(d)+'</li>').join('')+'</ul></div>':'')+'</div>':'');
+    }
+    modal('Student Resume & Interview Field Guide',
+      tabsHTML+contentHTML+
+      '<div class="dialog-actions"><button class="btn" data-action="export-guide">Download take-home guide (.docx)</button><button class="btn" data-action="load-working-example">Explore working example</button><button class="btn primary" data-action="close-modal">Back to my resume</button></div>',
+      {wide:true,subtitle:'Practical lessons, Weak → Stellar bullet progressions, and interactive practice you can keep offline.'});
+  }
+  function openWorkingExample(confirmed=false) {
+    if(!exampleMode&&hasUserWork()&&!confirmed) {
+      modal('Explore the fictional working example?',
+        '<p class="dialog-copy">This opens Jordan Rivera’s complete multi-version project in the studio so you can inspect the evidence cards, skills, internship requirement mapping, and interview notes. Your current work will be saved first so you can return to it in one click.</p>'+
+        '<div class="dialog-actions"><button class="btn" data-action="close-modal">Cancel</button><button class="btn primary" data-action="confirm-working-example">Open working example</button></div>');
+      return;
+    }
+    if(!exampleMode&&hasUserWork()) {
+      preExampleSnapshot=JSON.stringify(state);
+      const savedRestore=preserve('Before exploring working example');
+      if(!savedRestore)backup();
+    }
+    takeUndo();
+    state=C.workingExample();
+    state.remember=remember;
+    exampleMode=true;
+    search='';filter='all';libraryMode='all';
+    openExperience=null;
+    openContribution=state.experiences[0]?.contributions[0]?.id || null;
+    page='library';
+    closeModal();
+    save();
+    render(true);
+    toast('Working example loaded! Switch versions, inspect cards, or return to your own resume anytime from the top banner.');
   }
   function projectsModal() {
     const categories=['All',...new Set(P.projects.map(x=>x.category))];
@@ -621,6 +717,7 @@
       '<p class="dialog-copy">Keep the same underlying facts while choosing how to explain them for this opportunity. This wording belongs only to this resume version.</p>'+
       '<p class="subtle-note">Shared wording: '+esc(c.text || '(Not yet written)')+'</p>'+
       field('override',id,'text','Wording in this version',textFor(c),{area:true,max:C.LIMITS.text})+
+      '<div class="anatomy-bar" id="override-anatomy" aria-label="Bullet building blocks">'+anatomyHTML(c,textFor(c))+'</div>'+
       '<div class="feedback" id="override-feedback">'+feedbackHTML(c)+'</div>'+
       '<div class="mt16">'+check('override-review',id,'reviewed','I reviewed this version of the claim and can support it.',adapted?v().reviewedOverrides.includes(id):c.reviewed)+'</div>'+
       '<div class="dialog-actions"><button class="btn" data-action="clear-override" data-id="'+id+'" '+(!adapted?'disabled':'')+'>Use shared wording</button><button class="btn primary" data-action="close-wording">Done</button></div>');
@@ -633,11 +730,24 @@
       '<button class="btn mt16" data-action="calculate-metric" data-id="'+id+'">Calculate</button><div class="metric-output" id="metric-output" role="status"></div><div class="dialog-actions"><button class="btn" data-action="close-modal">Close</button><button class="btn primary" data-action="save-metric" data-id="'+id+'">Keep calculation in private notes</button></div>');
   }
   function previewModal(sample=false) {
-    const s=sample?C.sample():state,current=C.variant(s);
-    modal(sample?'A fictional student resume':v().name,
-      '<div class="preview-scroll"><div class="paper-wrap"><article class="paper '+current.style+' '+current.density+' '+current.paperSize+'">'+resumeHTML(s,false)+'</article></div></div>'+
-      '<p class="subtle-note">'+(sample?'The student and every experience here are fictional. Your work is unchanged.':'Private notes are excluded. Review final page breaks in the exported file.')+'</p>'+
-      '<div class="dialog-actions"><button class="btn" data-action="close-modal">Close preview</button>'+(!sample?'<button class="btn primary" data-action="export-word">Download Word</button>':'')+'</div>',{preview:true});
+    if(sample) {
+      const s=C.workingExample();
+      if(sampleVariantIndex<0||sampleVariantIndex>=s.variants.length)sampleVariantIndex=0;
+      s.selectedVariantId=s.variants[sampleVariantIndex].id;
+      const current=C.variant(s);
+      modal('Annotated student sample · '+current.name,
+        '<div class="between flex wrap gap8" style="margin-bottom:12px"><div class="lenses" style="margin:0" role="group" aria-label="Sample resume versions">'+s.variants.map((item,i)=>'<button class="chip '+(i===sampleVariantIndex?'active':'')+'" data-action="sample-variant" data-index="'+i+'" aria-pressed="'+(i===sampleVariantIndex)+'">'+esc(item.name)+'</button>').join('')+'</div><button class="btn compact" data-action="toggle-xray">'+(sampleXray?'Hide "Why this works" notes':'Show "Why this works" notes')+'</button></div>'+
+        (sampleXray?'<div class="xray-panel"><strong>Why this student resume shines</strong><div class="xray-grid">'+(P.sampleAnnotations||[]).map(a=>'<div class="xray-item"><strong>'+esc(a.part)+'</strong><p>'+esc(a.why)+'</p></div>').join('')+'</div></div>':'')+
+        '<div class="preview-scroll"><div class="paper-wrap"><article class="paper '+current.style+' '+current.density+' '+current.paperSize+'">'+resumeHTML(s,false)+'</article></div></div>'+
+        '<p class="subtle-note">Jordan Rivera and every experience here are fictional. Want to inspect the evidence cards, requirement mapping, and STAR+L interview notes behind this resume? Open the full working example in the studio.</p>'+
+        '<div class="dialog-actions"><button class="btn" data-action="close-modal">Close preview</button><button class="btn primary" data-action="load-working-example">Explore working example in studio →</button></div>',{preview:true});
+      return;
+    }
+    const current=C.variant(state);
+    modal(v().name,
+      '<div class="preview-scroll"><div class="paper-wrap"><article class="paper '+current.style+' '+current.density+' '+current.paperSize+'">'+resumeHTML(state,false)+'</article></div></div>'+
+      '<p class="subtle-note">Private notes are excluded. Review final page breaks in the exported file.</p>'+
+      '<div class="dialog-actions"><button class="btn" data-action="close-modal">Close preview</button><button class="btn primary" data-action="export-word">Download Word</button></div>',{preview:true});
   }
   function dataModal() {
     try{refreshSnapshots();}catch{toast('Existing restore points could not be read. Save a project backup too.');}
@@ -649,6 +759,7 @@
       '<div class="data-row"><div><strong>Open a project backup</strong><p>Preview before replacing your current work. Older Proof backups are supported.</p></div><button class="btn" data-action="import-backup">Open backup</button></div>'+
       '<div class="data-row"><div><strong>Open an assignment file</strong><p>Add contributions from a compatible local file after reviewing them.</p></div><button class="btn" data-action="import-assignment">Open assignment</button></div>'+
       '<div class="data-row"><div><strong>Download the offline app</strong><p>A clean copy without your personal data. Save your project backup separately.</p></div><button class="btn" data-action="offline">Save app</button></div>'+
+      '<div class="data-row"><div><strong>Download the Student Field Guide (.docx)</strong><p>Take-home Word handbook with bullet formulas, examples, verb bank, and interview prep.</p></div><button class="btn" data-action="export-guide">Save guide</button></div>'+
       '<div class="data-row"><div><strong>Save a restore point</strong><p>Keep up to five named versions of your whole project on this device.</p></div><button class="btn" data-action="snapshot">Save restore point</button></div>'+
       snapshots.map((s,i)=>'<div class="snapshot-row"><div><strong>'+esc(s.name)+'</strong><small>'+esc(new Date(s.at).toLocaleString())+'</small></div><button class="btn compact" data-action="restore-snapshot" data-index="'+i+'">Restore</button></div>').join('')+
       '<div class="data-row"><div><strong>Start a new project</strong><p>Save a backup first. You can undo this during the current session.</p></div><button class="btn danger" data-action="reset">Start fresh</button></div>'+
@@ -661,7 +772,7 @@
   }
   function aboutModal() {
     modal('A resume built from your own evidence.',
-      '<div class="dialog-copy"><p>Proof helps students recognize their contributions, describe them clearly, and select relevant evidence for an opportunity. Marketing and business examples lead, with prompts for all majors.</p><h3>How the guidance works</h3><p>Bundled questions, editable sentence assembly, and visible writing checks help you think through your own work. You supply the facts and decide what to include.</p><h3>Privacy and offline use</h3><p>The app makes no external calls and uses no tracking, accounts, remote fonts, or AI services. The host receives an ordinary page request when you open a hosted copy. Download the app for offline use.</p><h3>Your exports</h3><p>Resume exports include selected public content. Project backups include private notes. Interview notes are available through a separate export with explicit choices.</p><h3>Open source</h3><p>MIT licensed. Developed by Alex Garrido to help students build resumes they can confidently explain.</p></div><div class="dialog-actions"><button class="btn" data-action="offline">Download offline app</button><button class="btn primary" data-action="close-modal">Back to my work</button></div>');
+      '<div class="dialog-copy"><p>Proof helps students recognize their contributions, describe them clearly, and select relevant evidence for an opportunity. Marketing and business examples lead, with prompts for all majors.</p><h3>How the guidance works</h3><p>Bundled questions, editable sentence assembly, the interactive Field Guide &amp; Practice Lab, and visible writing checks help you think through your own work. You supply the facts and decide what to include.</p><h3>Privacy and offline use</h3><p>The app makes no external calls and uses no tracking, accounts, remote fonts, or AI services. The host receives an ordinary page request when you open a hosted copy. Download the app and the Word Field Guide for offline use.</p><h3>Your exports</h3><p>Resume exports include selected public content. Project backups include private notes. Interview notes are available through a separate export with explicit choices.</p><h3>Open source</h3><p>MIT licensed. Developed by Alex Garrido to help students build resumes they can confidently explain.</p></div><div class="dialog-actions"><button class="btn" data-action="export-guide">Download Field Guide (.docx)</button><button class="btn" data-action="offline">Download offline app</button><button class="btn primary" data-action="close-modal">Back to my work</button></div>');
   }
   function timerText() {return String(Math.floor(elapsed/60)).padStart(2,'0')+':'+String(elapsed%60).padStart(2,'0');}
   function syncTimerDisplay() {
@@ -682,6 +793,10 @@
     const s=template?C.template():C.normalize(state);
     download(X.docx(s),template?'Proof-Resume-Template.docx':safeName(state.contact.name)+'-'+safeName(v().name)+'.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     toast('Word file prepared. Review its final page breaks before submitting.');
+  }
+  function exportGuide() {
+    download(X.guideDocx(P),'Proof-Student-Resume-Field-Guide.docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    toast('Take-home Student Resume Field Guide (.docx) prepared!');
   }
   function offline() {
     const body=document.body.cloneNode(true),head=document.head.cloneNode(true);
@@ -768,12 +883,16 @@
     if(entity==='selection')document.querySelectorAll('[data-entity="selection"][data-id="'+id+'"]').forEach(box=>box.checked=chosen(id));
     if(['selection','override','override-review'].includes(entity))refreshRequirementStatus();
     if(['override','override-review'].includes(entity)) {
-      const notes=$('#override-feedback');if(notes)notes.innerHTML=feedbackHTML(findCard(id).contribution);
+      const card=findCard(id);
+      const notes=$('#override-feedback'),anat=$('#override-anatomy');
+      if(notes&&card)notes.innerHTML=feedbackHTML(card.contribution);
+      if(anat&&card)anat.innerHTML=anatomyHTML(card.contribution,textFor(card.contribution));
     }
     if(entity==='contribution') {
-      const card=findCard(id),notes=$('#feedback-'+id),words=$('#words-'+id);
+      const card=findCard(id),notes=$('#feedback-'+id),words=$('#words-'+id),anat=$('#anatomy-'+id);
       if(notes)notes.innerHTML=C.feedback(card.contribution,card.contribution.text,card.experience).map(x=>'<p class="'+(x.good?'good':'')+'">'+(x.good?'✓ ':'○ ')+esc(x.text)+'</p>').join('');
       if(words)words.textContent=card.contribution.text.trim().split(/\s+/).filter(Boolean).length+' words';
+      if(anat)anat.innerHTML=anatomyHTML(card.contribution,card.contribution.text);
     }
   }
   function canAddExperience() {return state.experiences.length<C.LIMITS.experiences&&cards().length<C.LIMITS.contributions;}
@@ -912,9 +1031,28 @@
       else if(action==='dismiss'){notice='';render();}
       else if(action==='data')dataModal();
       else if(action==='about')aboutModal();
+      else if(action==='guide')guideModal(b.dataset.tab || guideTab);
+      else if(action==='guide-tab'){guideModal(b.dataset.tab);$('#modal [data-action="guide-tab"][data-tab="'+CSS.escape(guideTab)+'"]')?.focus();}
+      else if(action==='lab-scenario'){labIndex=Number(b.dataset.index)||0;guideModal('lab');$('#modal [data-action="lab-scenario"][data-index="'+labIndex+'"]')?.focus();}
+      else if(action==='lab-answer'){const item=P.practiceLab?.[labIndex];if(item)labAnswers.set(item.id,Number(b.dataset.index));guideModal('lab');$('#modal [data-action="lab-answer"][data-index="'+b.dataset.index+'"]')?.focus();}
       else if(action==='examples')examplesModal();
       else if(action==='example'){examplesModal(Number(b.dataset.index));$('#modal [data-index="'+b.dataset.index+'"]')?.focus();}
       else if(action==='sample-preview')previewModal(true);
+      else if(action==='sample-variant'){sampleVariantIndex=Number(b.dataset.index)||0;previewModal(true);$('#modal [data-action="sample-variant"][data-index="'+sampleVariantIndex+'"]')?.focus();}
+      else if(action==='toggle-xray'){sampleXray=!sampleXray;previewModal(true);$('#modal [data-action="toggle-xray"]')?.focus();}
+      else if(action==='load-working-example')openWorkingExample(false);
+      else if(action==='confirm-working-example')openWorkingExample(true);
+      else if(action==='exit-example') {
+        if(!preExampleSnapshot)return;
+        takeUndo();state=C.normalize(JSON.parse(preExampleSnapshot));state.remember=remember;
+        exampleMode=false;preExampleSnapshot=null;openExperience=null;openContribution=null;save();render(true);
+        toast('Returned to your previous work.');
+      }
+      else if(action==='start-own-blank') {
+        takeUndo();state=C.blank();state.remember=remember;
+        exampleMode=false;preExampleSnapshot=null;openExperience=null;openContribution=null;page='discover';save();render(true);
+        toast('Blank resume ready. Choose an experience source to begin.');
+      }
       else if(action==='preview')previewModal();
       else if(action==='choose-source')chooseSource();
       else if(action==='discover-source'){lens=null;discovery=null;discoverModal(b.dataset.source);}
@@ -1098,6 +1236,7 @@
         change(()=>{state.experiences.push(e);attachContribution(e,c);page='library';filter='all';search='';libraryMode='all';},{focus:true});closeModal();toast('Project plan saved privately. Add your contribution as you complete the work.');
       }
       else if(action==='export-word')exportWord();
+      else if(action==='export-guide')exportGuide();
       else if(action==='template')exportWord(true);
       else if(action==='export-text'){download(X.text(C.normalize(state)),safeName(state.contact.name)+'-'+safeName(v().name)+'.txt','text/plain;charset=utf-8');toast('Plain-text resume prepared for application forms.');}
       else if(action==='copy-text'){copyText(X.text(C.normalize(state)),'Plain-text resume copied to clipboard.');}
@@ -1112,7 +1251,7 @@
         const incoming=pendingImport;let savedRestore=true;
         if(incoming.kind==='backup') {
           savedRestore=preserve('Before opening a backup');if(!savedRestore)backup();
-          takeUndo();state=incoming.state;state.remember=remember;openContribution=null;openExperience=null;page='versions';
+          takeUndo();state=incoming.state;state.remember=remember;exampleMode=false;preExampleSnapshot=null;openContribution=null;openExperience=null;page='versions';
         }else {
           takeUndo();for(const e of incoming.experiences){state.experiences.push(e);}
           page='library';filter='all';search='';libraryMode='all';openExperience=incoming.experiences[0].id;openContribution=incoming.experiences[0].contributions[0].id;
@@ -1124,9 +1263,9 @@
       else if(action==='snapshot')snapshotModal();
       else if(action==='confirm-snapshot'){const name=$('#snapshot-name').value.trim()||'Restore point',saved=preserve(name);closeModal();toast(saved?'Restore point saved on this device.':'Restore point kept for this session. Save a project backup before closing.');}
       else if(action==='restore-snapshot')confirm('Restore this project?','This replaces the current project with the selected restore point. You can undo it during this session.','confirm-restore-snapshot',b.dataset.index);
-      else if(action==='confirm-restore-snapshot'){const s=snapshots[Number(id)];if(!s)return;takeUndo();state=C.normalize(s.data);state.remember=remember;openContribution=null;openExperience=null;save();render(true);closeModal();toast('Restore point opened.');}
+      else if(action==='confirm-restore-snapshot'){const s=snapshots[Number(id)];if(!s)return;takeUndo();state=C.normalize(s.data);state.remember=remember;exampleMode=false;preExampleSnapshot=null;openContribution=null;openExperience=null;save();render(true);closeModal();toast('Restore point opened.');}
       else if(action==='reset')confirm('Start a new project?','Save a backup if you want a portable copy. A recovery copy of the current project will be prepared first.','confirm-reset');
-      else if(action==='confirm-reset'){const savedRestore=preserve('Before starting fresh');if(!savedRestore)backup();takeUndo();state=C.blank();state.remember=remember;openExperience=null;openContribution=null;page='discover';save();render(true);closeModal();toast(savedRestore?'New project started. Undo and a restore point on this device are available.':'New project started. A portable backup of your previous work was prepared. Keep that downloaded file for recovery.');}
+      else if(action==='confirm-reset'){const savedRestore=preserve('Before starting fresh');if(!savedRestore)backup();takeUndo();state=C.blank();state.remember=remember;exampleMode=false;preExampleSnapshot=null;openExperience=null;openContribution=null;page='discover';save();render(true);closeModal();toast(savedRestore?'New project started. Undo and a restore point on this device are available.':'New project started. A portable backup of your previous work was prepared. Keep that downloaded file for recovery.');}
       else if(action==='clear-storage')confirm('Clear saved copies from this device?','This removes saved drafts and restore points, including older Proof drafts. Your current session and downloaded files remain.','confirm-clear-storage');
       else if(action==='confirm-clear-storage'){clearTimeout(saveTimer);localStorage.removeItem(KEY);localStorage.removeItem(OLD_KEY);localStorage.removeItem(HISTORY_KEY);snapshots=[];lastStored=null;remember=false;state.remember=false;conflict=false;storageError='';historyError='';try{sessionStorage.setItem(MODE_KEY,'session');}catch{}status('Session only');closeModal();render();toast('Saved copies cleared. Download a backup before closing this session.');}
       else if(action==='recover-raw'){const raw=localStorage.getItem(KEY)||localStorage.getItem(OLD_KEY);if(raw)download(raw,'Proof-Saved-Recovery.json','application/json');else toast('No saved copy was found.');}

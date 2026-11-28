@@ -65,4 +65,61 @@
 .project-filters{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 4px}
 @media print{.page-guide{display:none!important}}
 @media(max-width:700px){.version-bar select{font-size:16px;width:100%}}
+/* Educational Field Guide, Practice Lab, Bullet Anatomy & Working Example */
+.step-guide{background:#f8f9fe;border:1px solid #dfe5f7;border-radius:12px;padding:8px 16px 12px;margin:0 0 22px}
+.step-guide>summary{font-size:.875rem;color:var(--ink);display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:4px;min-height:32px;list-style:none}
+.step-guide>summary::-webkit-details-marker{display:none}
+.step-guide>summary .guide-badge{font-size:.75rem;font-weight:650;color:var(--blue);background:var(--blue-light);padding:3px 8px;border-radius:6px;flex-shrink:0}
+.step-guide-body{margin-top:10px;padding-top:10px;border-top:1px solid #e5eaf8;font-size:.8125rem;color:var(--muted);line-height:1.6}
+.step-guide-body p{color:var(--ink);font-weight:500;margin-bottom:8px}
+.step-guide-body ul{margin:0;padding-left:18px;display:grid;gap:6px}
+.step-guide-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.example-banner{background:#eef3ff;border:1px solid #b9c8fb;border-radius:12px;padding:16px 18px;margin-bottom:22px;font-size:.875rem;line-height:1.55}
+.example-banner strong{color:var(--ink);display:block;margin-bottom:4px}
+.example-banner p{color:var(--muted);font-size:.8125rem}
+.example-banner .button-group{margin-top:11px}
+.learning-callout{margin-top:22px;background:linear-gradient(180deg,#f5f8ff 0%,#eef3ff 100%);border:1px solid #ced9fc;border-radius:14px;padding:20px}
+.learning-callout h2{font-size:1.05rem;margin-top:4px}
+.learning-callout p{font-size:.875rem;color:var(--muted);margin-top:6px;line-height:1.6}
+.anatomy-bar{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.anatomy-pill{display:inline-flex;align-items:center;gap:5px;font-size:.75rem;padding:4px 9px;border-radius:999px;background:#f1f3f9;color:var(--muted);border:1px solid var(--border);font-weight:550}
+.anatomy-pill.ready{background:#e7f5ef;color:var(--green);border-color:#bfe3d3}
+.dialog-wide{width:840px;max-width:calc(100vw - 24px)}
+.guide-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 18px;padding-bottom:14px;border-bottom:1px solid var(--border)}
+.guide-lead{font-size:.9375rem;color:var(--ink);line-height:1.65;margin-bottom:16px}
+.formula-box{background:#f3f6ff;border-left:4px solid var(--blue);border-radius:8px;padding:13px 16px;margin:14px 0 18px;font-size:.875rem;font-weight:600;color:var(--ink);line-height:1.5}
+.guide-points{display:grid;gap:12px;margin:14px 0}
+.guide-point{border:1px solid var(--border);border-radius:10px;padding:14px 16px;background:#fff}
+.guide-point h3{font-size:.9375rem;margin-bottom:5px;color:var(--ink)}
+.guide-point p{font-size:.8125rem;color:var(--muted);line-height:1.6}
+.progression-card{border:1px solid var(--border);border-radius:12px;padding:16px;margin:14px 0;background:#fcfdff;display:grid;gap:10px}
+.progression-card h3{font-size:.9375rem;color:var(--ink)}
+.tier-row{padding:10px 12px;border-radius:8px;font-size:.8125rem;line-height:1.55;border:1px solid var(--border);background:#fff}
+.tier-row strong{display:inline-block;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;margin-right:6px}
+.tier-row.weak{background:#fffaf0;border-color:#f0dfaf}.tier-row.weak strong{color:#8a5612}
+.tier-row.solid{background:#f7f9fc;border-color:#dde3ef}.tier-row.solid strong{color:#4e5b73}
+.tier-row.stellar{background:#edf8f3;border-color:#bfe3d3}.tier-row.stellar strong{color:var(--green)}
+.do-dont-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}
+.do-box,.dont-box{border-radius:10px;padding:14px 16px;font-size:.8125rem;line-height:1.55}
+.do-box{background:#eef8f4;border:1px solid #c5e5d6}
+.dont-box{background:#fff8eb;border:1px solid #efdba8}
+.do-box h3{color:var(--green);font-size:.875rem;margin-bottom:8px}
+.dont-box h3{color:#855414;font-size:.875rem;margin-bottom:8px}
+.do-box ul,.dont-box ul{margin:0;padding-left:18px;display:grid;gap:6px;color:var(--ink)}
+.lab-card{border:1px solid var(--border);border-radius:12px;padding:18px;background:#fcfdff;margin-top:12px}
+.lab-draft{background:#fff8eb;border:1px solid #efdba8;border-radius:8px;padding:11px 14px;margin:12px 0;font-size:.875rem;color:var(--ink)}
+.lab-options{display:grid;gap:9px;margin-top:14px}
+.lab-option{width:100%;text-align:left;border:1px solid var(--border);border-radius:10px;padding:12px 14px;background:#fff;color:var(--ink);font-size:.8125rem;line-height:1.55;transition:border-color .15s,background .15s}
+.lab-option:hover{border-color:#8d9cf4;background:#f7f9ff}
+.lab-option.chosen-stellar{border-color:var(--green);background:#eef8f4}
+.lab-option.chosen-other{border-color:#d59b38;background:#fffaf0}
+.lab-feedback{margin-top:8px;padding-top:8px;border-top:1px solid #e4e9f2;color:var(--muted);font-size:.8125rem}
+.xray-panel{background:#f6f8ff;border:1px solid #d4defc;border-radius:12px;padding:16px;margin:0 0 16px}
+.xray-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
+.xray-item{background:#fff;border:1px solid var(--border);border-radius:9px;padding:11px 13px;font-size:.8125rem;line-height:1.5}
+.xray-item strong{display:block;color:var(--ink);margin-bottom:3px;font-size:.8125rem}
+.xray-item p{color:var(--muted);font-size:.78rem;line-height:1.5}
+@media(max-width:920px){.topbar .header-guide{display:none}}
+@media(max-width:700px){.do-dont-grid,.xray-grid{grid-template-columns:minmax(0,1fr)}.dialog-wide{padding:20px 15px}.learning-callout{padding:16px}}
+
 

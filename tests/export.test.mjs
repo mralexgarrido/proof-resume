@@ -154,3 +154,17 @@ test('Word Heading1 style includes crisp bottom divider and uppercase caps while
   assert.doesNotMatch(interview, /PRIVATE_/);
 });
 
+test('guideDocx exports a valid editable OOXML Word student handbook with chapters, progressions, and checklists', () => {
+  vm.runInContext(fs.readFileSync(new URL('../src/content.js', import.meta.url), 'utf8') + '\nthis.content = ProofContent;', context);
+  const zip = entries(E.guideDocx(context.content));
+  assert.equal(Object.keys(zip).length, 7);
+  assert.match(zip['word/document.xml'], /Proof Student Resume &amp; Interview Field Guide/);
+  assert.match(zip['word/document.xml'], /<w:pStyle w:val="Heading1"\/>/);
+  assert.match(zip['word/document.xml'], /<w:numPr><w:ilvl w:val="0"\/><w:numId w:val="1"\/><\/w:numPr>/);
+  assert.match(zip['word/document.xml'], /Final 60-Second Pre-Submission Checklist/);
+  assert.doesNotMatch(zip['word/document.xml'], /<w:tbl|<w:drawing|<w:txbxContent/);
+  const fallbackZip = entries(E.guideDocx(null));
+  assert.equal(Object.keys(fallbackZip).length, 7);
+});
+
+

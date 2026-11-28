@@ -189,5 +189,70 @@ const ProofExport = (() => {
     return clean(blocks.join('\n\n')) + '\n';
   }
 
-  return { docx, text, interviewText, zip, crc32 };
+  function guideDocx(contentData = typeof ProofContent !== 'undefined' ? ProofContent : null) {
+    const chapters = contentData?.guide || [];
+    const verbs = contentData?.verbs || [];
+    const run = value => '<w:r>' + clean(value).split(/(\r\n|\r|\n|\t)/).map(part =>
+      part === '\t' ? '<w:tab/>' : /^(\r\n|\r|\n)$/.test(part) ? '<w:br/>' : `<w:t xml:space="preserve">${xml(part)}</w:t>`
+    ).join('') + '</w:r>';
+    const p = (value, style = 'Normal', keepNext = false) => {
+      const keep = keepNext ? '<w:keepNext w:val="1"/>' : '';
+      const bullet = style === 'ListBullet' ? '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>' : '';
+      return `<w:p><w:pPr><w:pStyle w:val="${style}"/>${keep}${bullet}</w:pPr>${run(value)}</w:p>`;
+    };
+    let body = p('Proof Student Resume & Interview Field Guide', 'Title', true);
+    body += p('A practical, take-home guide to turning coursework, campus roles, and everyday jobs into clear, credible resume evidence.', 'Contact');
+    for (const ch of chapters) {
+      body += p(ch.title, 'Heading1', true);
+      if (ch.lead) body += p(ch.lead);
+      if (ch.formula) body += p('Core formula: ' + ch.formula, 'Focus');
+      for (const pt of ch.points || []) {
+        body += p(pt.heading, 'EntryTitle', true);
+        body += p(pt.body);
+      }
+      for (const prog of ch.progressions || []) {
+        body += p('Example progression — ' + prog.context, 'EntryTitle', true);
+        body += p('Starting draft (too vague): ' + prog.weak, 'ListBullet');
+        body += p('Clearer draft: ' + prog.solid, 'ListBullet');
+        body += p('Stellar bullet: ' + prog.stellar, 'ListBullet');
+        body += p('Why this works: ' + prog.why);
+      }
+      if (ch.dos?.length) {
+        body += p('What to do', 'EntryTitle', true);
+        for (const item of ch.dos) body += p(item, 'ListBullet');
+      }
+      if (ch.donts?.length) {
+        body += p('What to avoid', 'EntryTitle', true);
+        for (const item of ch.donts) body += p(item, 'ListBullet');
+      }
+    }
+    if (verbs.length) {
+      body += p('Action Verb Reference Bank', 'Heading1', true);
+      for (const group of verbs) body += p(group.label + ': ' + group.words.join(', '), 'ListBullet');
+    }
+    body += p('Final 60-Second Pre-Submission Checklist', 'Heading1', true);
+    for (const item of [
+      'Contact header has your professional email, City/State, and clean clickable LinkedIn or portfolio links.',
+      'Education lists your expected graduation month/year and recognizable course titles (not bare catalog numbers).',
+      'Every bullet starts with a distinct, direct action verb and avoids personal pronouns ("I", "my", "we").',
+      'Course proposals, simulations, and prototypes are labeled honestly and focus on analytical rigor and deliverables.',
+      'Skills name concrete tools, methods, and languages backed by bullets above.',
+      'Page breaks are checked in Word or PDF, and the file is saved with your name (e.g., FirstName-LastName-Resume.pdf).'
+    ]) body += p(item, 'ListBullet');
+
+    const header = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+    const w = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+    const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    return zip([
+      ['[Content_Types].xml', header + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>'],
+      ['_rels/.rels', header + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + rel + '/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>'],
+      ['word/document.xml', header + `<w:document xmlns:w="${w}" xmlns:r="${rel}"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1080" w:right="1080" w:bottom="1080" w:left="1080" w:header="360" w:footer="360" w:gutter="0"/></w:sectPr></w:body></w:document>`],
+      ['word/styles.xml', header + `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="21"/><w:szCs w:val="21"/><w:color w:val="000000"/><w:lang w:val="en-US"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="90" w:line="265" w:lineRule="auto"/><w:widowControl/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="80"/></w:pPr><w:rPr><w:b/><w:sz w:val="40"/><w:color w:val="000000"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Contact"><w:name w:val="Contact details"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:after="160"/></w:pPr><w:rPr><w:sz w:val="21"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Focus"><w:name w:val="Professional focus"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="60" w:after="100"/></w:pPr><w:rPr><w:b/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:keepLines/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="4" w:color="313846"/></w:pBdr><w:spacing w:before="240" w:after="100"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:caps/><w:sz w:val="22"/><w:color w:val="000000"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="EntryTitle"><w:name w:val="Entry title"/><w:basedOn w:val="Normal"/><w:pPr><w:keepLines/><w:spacing w:before="110" w:after="45"/></w:pPr><w:rPr><w:b/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="ListBullet"><w:name w:val="List Bullet"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="65"/><w:keepLines/></w:pPr></w:style></w:styles>`],
+      ['word/numbering.xml', header + `<w:numbering xmlns:w="${w}"><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/><w:lvlJc w:val="left"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="260"/></w:tabs><w:ind w:left="260" w:hanging="200"/></w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`],
+      ['word/_rels/document.xml.rels', header + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="styles" Type="' + rel + '/styles" Target="styles.xml"/><Relationship Id="numbering" Type="' + rel + '/numbering" Target="numbering.xml"/></Relationships>'],
+      ['docProps/core.xml', header + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Proof Student Resume Field Guide</dc:title><dc:creator>Proof Student Resume Studio</dc:creator></cp:coreProperties>']
+    ]);
+  }
+
+  return { docx, guideDocx, text, interviewText, zip, crc32 };
 })();

@@ -278,3 +278,53 @@ test('stage-aware rehearsal prompts and approximate page estimation reflect stud
   assert.equal(C.pageEstimate(longState).status,'long');
 });
 
+test('workingExample provides two complete, export-ready student versions with STAR+L notes and opportunity mapping',()=>{
+  const example=C.workingExample();
+  assert.equal(example.variants.length,2);
+  assert.equal(example.experiences.length,4);
+  assert.ok(example.skills.length>=6);
+  for(const variant of example.variants){
+    example.selectedVariantId=variant.id;
+    assert.equal(C.assessments(example).filter(item=>item.ready).length,5);
+    assert.deepEqual(plain(C.exportReview(example)),[]);
+    assert.equal(C.pageEstimate(example).status,'one-page');
+  }
+  const tailored=example.variants.find(v=>/Internship/i.test(v.name));
+  assert.ok(tailored);
+  assert.equal(tailored.requirements.length,4);
+  assert.ok(tailored.requirements.every(r=>r.contributionIds.length>0));
+  const allClaims=C.cards(example).map(item=>item.contribution);
+  assert.ok(allClaims.every(item=>item.evidence&&item.interview.situation&&item.interview.lesson));
+  const normalized=C.normalize(JSON.parse(JSON.stringify(example)));
+  assert.equal(normalized.variants.length,2);
+});
+
+test('anatomy identifies direct verb, specific scope, method/tool, and deliverable/use across weak vs stellar bullets',()=>{
+  const weak=C.contribution();
+  weak.text='Helped with social media posts for the club.';
+  const weakParts=C.anatomy(weak,weak.text);
+  assert.equal(weakParts.length,4);
+  assert.equal(weakParts.find(p=>p.key==='action').ready,false);
+  assert.equal(weakParts.find(p=>p.key==='scope').ready,false);
+
+  const strong=C.contribution();
+  strong.text='Analyzed 86 student survey responses in Excel using pivot tables to identify three purchase barriers for a course proposal.';
+  const strongParts=C.anatomy(strong,strong.text);
+  assert.ok(strongParts.every(p=>p.ready));
+});
+
+test('exportReview flags bare catalog course codes in education and 3+ repeated opening verbs',()=>{
+  const state=C.sample(),current=C.variant(state);
+  state.education[0].courses='MKT 3301, FIN 3320';
+  const extraExp=state.experiences[0];
+  const third=C.contribution();
+  third.text='Created a weekly social calendar for student club announcements.';
+  third.evidence='Calendar file';
+  third.reviewed=true;
+  extraExp.contributions.push(third);
+  current.contributionIds.push(third.id);
+  const issues=C.exportReview(state);
+  assert.ok(issues.some(i=>i.id==='education-courses-'+state.education[0].id));
+  assert.ok(issues.some(i=>i.id==='verb-variety-created'));
+});
+

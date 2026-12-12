@@ -31,6 +31,13 @@ const ProofCore = (() => {
   function cards(state) { return state.experiences.flatMap(experience=>experience.contributions.map(contribution=>({experience,contribution}))); }
   function lines(value) { return trim(value).split(/\r?\n+/).map(line=>line.replace(/^\s*[•*\-]\s+/,'').trim()).filter(Boolean); }
 
+  // Only remove explicit list markers. Preserve numbers, dates and negative values.
+  function pastedBullets(value) {
+    return String(value??'').split(/[\r\n\u2028\u2029]+/)
+      .map(line=>line.trim().replace(/^(?:[•◦▪●‣⁃]\s*|(?:[-*–—]|\d{1,3}[.)])(?:\s+|$))/u,'').trim())
+      .filter(Boolean);
+  }
+
   // Reject values that cannot roundtrip instead of silently truncating or changing students' work.
   function fail(message) { throw new Error(message + ' Your current work has not changed.'); }
   function record(value,label) { if(!value || typeof value!=='object' || Array.isArray(value)) fail(label+' must be an object.');const prototype=Object.getPrototypeOf(value);if(prototype!==null&&Object.getPrototypeOf(prototype)!==null)fail(label+' must be a plain object.');return value; }
@@ -80,8 +87,87 @@ const ProofCore = (() => {
 
   function sentencePart(value) { return trim(value).replace(/[.;\s]+$/,''); }
   function capitalize(value) { return value?value.charAt(0).toUpperCase()+value.slice(1):''; }
-  function continuingAction(value) { return /^(analyzed|analysed|assessed|assisted|built|compared|coordinated|created|designed|developed|documented|drafted|edited|evaluated|explained|gathered|identified|implemented|improved|led|maintained|measured|modeled|modelled|organized|organised|planned|prepared|presented|produced|researched|resolved|reviewed|scheduled|supported|tested|tracked|trained|wrote)\b/i.test(value)?value.charAt(0).toLowerCase()+value.slice(1):value; }
-  function draft(item,mode='action') { const action=sentencePart(item.action),method=sentencePart(item.method),result=sentencePart(item.result);if(!action)return '';const withMethod=method?( /^(using|with|through|by|in)\b/i.test(method)?' '+method:' using '+method):'';if(mode==='result'&&result)return capitalize(result)+'; '+continuingAction(action)+withMethod+'.';if(mode==='method'&&method)return capitalize(/^(using|with|through|by|in)\b/i.test(method)?method:'Using '+method)+', '+continuingAction(action)+(result?'; '+result:'')+'.';return capitalize(action)+withMethod+(result?'; '+result:'')+'.'; }
+  // Only reshape known verbs. Do not guess at a student's role, tense or results.
+  const draftVerbs = new Map(), pastVerbs = new Set(), methodGerunds = new Set();
+  for (const forms of [
+    'analyse analysed analysing', 'analyze analyzed analyzing', 'assess assessed assessing',
+    'assist assisted assisting', 'build built building', 'calculate calculated calculating',
+    'check checked checking', 'collect collected collecting', 'compare compared comparing',
+    'coordinate coordinated coordinating', 'create created creating', 'deliver delivered delivering',
+    'design designed designing', 'develop developed developing', 'document documented documenting',
+    'draft drafted drafting', 'edit edited editing', 'evaluate evaluated evaluating',
+    'explain explained explaining', 'find found finding', 'gather gathered gathering',
+    'give gave giving', 'help helped helping', 'identify identified identifying',
+    'implement implemented implementing', 'improve improved improving', 'interview interviewed interviewing',
+    'lead led leading', 'maintain maintained maintaining', 'make made making',
+    'manage managed managing', 'measure measured measuring', 'model modeled modeling',
+    'model modelled modelling', 'organize organized organizing', 'organise organised organising',
+    'plan planned planning', 'prepare prepared preparing', 'present presented presenting',
+    'produce produced producing', 'research researched researching', 'resolve resolved resolving',
+    'review reviewed reviewing', 'run ran running', 'schedule scheduled scheduling',
+    'share shared sharing', 'summarize summarized summarizing', 'support supported supporting',
+    'survey surveyed surveying', 'test tested testing', 'track tracked tracking',
+    'train trained training', 'use used using', 'work worked working', 'write wrote writing'
+  ]) {
+    const [present,past,gerund]=forms.split(' ');
+    draftVerbs.set(present,gerund);
+    draftVerbs.set(past,gerund);
+    pastVerbs.add(past);
+    methodGerunds.add(gerund);
+  }
+  function firstWord(text) {
+    const word=text.split(/\s/,1)[0];
+    // Preserve case-sensitive labels, e.g. LED and iOS.
+    return /[A-Z]/.test(word.slice(1))?'':word.toLowerCase();
+  }
+  function actionPart(text) {
+    const phrase=text.replace(/^I\s+/i,'');
+    if(!draftVerbs.has(firstWord(phrase)))return text;
+    return phrase.charAt(0).toLowerCase()+phrase.slice(1);
+  }
+  function methodPart(text,personal) {
+    if(!text)return '';
+    if(/^(using|with|through|via|by|in|on|from|based on)\s/i.test(text))return text.charAt(0).toLowerCase()+text.slice(1);
+
+    const phrase=text.replace(/^I\s+/i,''),word=firstWord(phrase);
+    if(methodGerunds.has(word))return 'by '+word+phrase.slice(word.length);
+    // A null phrase is a separate clause. In particular, do not attach a
+    // teammate's action to the student or imply use of something they denied.
+    if(phrase===text && /^(?:shared|planned|proposed|updated|estimated)\s/i.test(text))return 'using '+text;
+    if(phrase!==text || pastVerbs.has(word)) {
+      const gerund=draftVerbs.get(word);
+      if(!personal || !gerund || /^used (?:to|by)\b|\b(?:but|not|never)\b|[;.!?]\s/i.test(phrase))return null;
+      const compound=phrase.split(/\s+(?:and|or)\s+/i).slice(1);
+      if(compound.some(part=>draftVerbs.has(firstWord(part)) || /^(?:I|we|\w+ed)\b/i.test(part)))return null;
+      return (gerund==='using'?'':'by ')+gerund+phrase.slice(word.length);
+    }
+    if(/^(?:we|they|he|she|did|didn't|didn’t|never|(?:our|my) team)\b|\s(?:I|we)\s/i.test(text))return null;
+    if(!/^(?:a|an|the|my|our)\b/i.test(text) &&
+        text.split(/\s+/,3).slice(1).some(token=>pastVerbs.has(firstWord(token))))return null;
+    return 'using '+text;
+  }
+  function draft(item,mode='action') {
+    const action=actionPart(sentencePart(item.action));
+    if(!action)return '';
+    const method=sentencePart(item.method),personal=draftVerbs.has(firstWord(action));
+    const phrase=methodPart(method,personal);
+    const result=sentencePart(item.result);
+    const parts=[];
+    if(mode==='method'&&method) {
+      if(phrase===null)parts.push(method,action);
+      else parts.push(phrase+', '+action);
+    } else {
+      parts.push(phrase?action+' '+phrase:action);
+      if(phrase===null)parts.push(method);
+    }
+    if(result) {
+      const outcome=personal?actionPart(result):result;
+      if(mode==='result')parts.unshift(outcome);
+      else parts.push(outcome);
+    }
+    const sentence=parts.join('; ');
+    return (/^[a-z][A-Z]/.test(sentence)?sentence:capitalize(sentence))+'.';
+  }
   function hasNumericQuantity(text) {
     // Product names and dimensions are not accomplishment measurements. The
     // remaining checks find numeric quantities, not whether a claim is true.
@@ -101,6 +187,16 @@ const ProofCore = (() => {
     const host=candidate.replace(/^https?:\/\//i,'').split(/[/?#]/)[0];
     return !!host&&!host.includes('@')&&host.includes('.');
   }
+  // A prompt to check how a claim reads. A project label alone cannot
+  // distinguish a measured outcome from a projection in a particular bullet.
+  function checkStage(experience,text) {
+    if(!['proposal','simulation'].includes(experience?.status))return false;
+    return text.split(/[;!?\n]|\.\s/).some(clause=>
+      /\b(?:revenue|sales|profits?|conversions?|roi|roas|customers?\s+acquired)\b|\bgenerated\s+\$/i.test(clause)&&
+      /\b(?:generated|delivered|drove|increased|boosted|grew|earned|achieved|improved|acquired|converted|raised|produced|gained|sold)\b/i.test(clause)&&
+      !/\b(?:simulat\w*|propos\w*|projected|projections?|estimat\w*|hypothet\w*|forecast\w*|planned|target\w*|practice|potential|predicted|modeled|modelled|would|could|never|not)\b/i.test(clause)
+    );
+  }
   function feedback(item,text=item.text,experience=null) {
     const value=trim(text),items=[];if(!value)return [{text:'Start with one thing you personally did. A useful deliverable counts even without a number.',good:false}];
     if(/^(responsible for|was responsible for|duties included|helped with|worked on|in charge of|tasked with|assigned to|participated in|involved in)\b/i.test(value))items.push({text:'Start with your own action. What did you create, organize, analyze, explain, or change?',good:false});
@@ -114,17 +210,17 @@ const ProofCore = (() => {
     if(hasNumericQuantity(value))items.push({text:'Check numbers in this wording. Separate measured results, estimates, and the size of your work.',good:false});
     if(item.attribution==='team'&&!/\b(team|collaborat\w*|co-led|joint\w*|supported)\b/i.test(value))items.push({text:'This is marked as a team contribution. Credit the shared outcome and make your own part clear.',good:false});
     if(/\b(increased|decreased|improved|reduced|boosted|grew)\b/i.test(value)&&!hasNumericQuantity(value)&&!/\b(from|by|compared)\b/i.test(value))items.push({text:'You describe a change. What comparison, observation, or feedback supports it?',good:false});
-    if(experience&&['proposal','simulation'].includes(experience.status)&&/\b(revenue|sales|profit|conversions?|roi|roas|customers?\s+acquired|generated\s+\$)/i.test(value)&&!/\b(simulat\w*|propos\w*|project\w*|estimat\w*|hypothet\w*|plan\w*|target\w*|practice)\b/i.test(value))items.push({text:'This experience is marked as a proposal or simulation. Keep the wording clear that these were planned, simulated, or targeted rather than live results.',good:false});
+    if(checkStage(experience,value))items.unshift({text:'This experience is marked as a proposal or simulation. If the outcome was a target or forecast, label it clearly or describe what you delivered.',good:false});
     if(experience&&experience.status!=='ongoing'&&trim(experience.dates)&&!/\b(present|current|ongoing|now)\b/i.test(experience.dates)&&/^(analyze|analyse|build|coordinate|create|design|develop|document|edit|evaluate|explain|maintain|manage|model|organize|organise|plan|prepare|present|process|research|resolve|review|schedule|support|test|track|train|translate|write)\b/i.test(value))items.push({text:'This experience appears finished. Check whether past tense fits your dates.',good:false});
     if(trim(item.evidence))items.push({text:'You have a private evidence note to help recall the story behind this claim.',good:true});if(item.reviewed)items.push({text:'You marked this claim as reviewed. Recheck it whenever the wording changes.',good:true});if(!items.length)items.push({text:'This wording avoids the common patterns checked here. Read it aloud and confirm it names your contribution.',good:true});return items;
   }
   function anatomy(item,text=item.text) {
     const value=trim(text),words=value?value.split(/\s+/).length:0;
     const weakStart=/^(responsible for|was responsible for|duties included|helped with|worked on|in charge of|tasked with|assigned to|participated in|involved in|i|my|we|our|helping|working|making|doing|managing|creating|organizing|developing|designing|analyzing|analysing|researching|assisting|supporting|coordinating|building|writing|leading|running|handling|planning|preparing|tracking|maintaining|teaching|tutoring)\b/i.test(value);
-    const hasAction=!!value&&/^\p{L}/u.test(value)&&!weakStart;
-    const hasScope=(words>=10||(hasNumericQuantity(value)&&words>=7))&&!/\b(various|numerous|a lot of)\b/i.test(value);
-    const hasMethod=!!value&&(!!trim(item?.method)||/\b(using|with|through|via|in|across|by|based on|excel|google sheets|canva|sql|python|javascript|qualtrics|tableau|powerpoint|cad|survey|pivot|checklist|guide|calendar|simulator|rubric|schedule|spreadsheet|template|mockups?|interviews?|notebook|bilingual|spanish)\b/i.test(value));
-    const hasResult=words>=9&&(!!trim(item?.result)||/;|\b(to\s+(?:identify|uncover|support|onboard|help|compare|prepare|guide|present|streamline|clarify|track|reduce|improve|inform|promote|keep)|presented|delivered|documented|produced|identified|uncovered|flagged|resolved|onboard\w*|used\s+(?:by|during|for|to)|so\s+(?:that|new|incoming|team|members|volunteers|customers)|for\s+(?:the|a|two|three|four|new|campus|shift|student|team|client|local))\b/i.test(value));
+    const hasAction=!weakStart&&(draftVerbs.has(firstWord(value))||/^[a-z]+ed\b|^(?:conduct|mentor|facilitate|translate|sell|sold|teach|taught|tutor|speak|spoke|drive|drove|set|cut|grow|grew|send|sent|take|took|keep|kept|show|showed|win|won|oversee|oversaw)\b/i.test(value));
+    const hasScope=words>=5&&(hasNumericQuantity(value)||/\b(?:two|three|four|five|six|seven|eight|nine|ten|each|every|weekly|monthly|daily|annual|quarterly|per|across|throughout|during)\b/i.test(value))&&!/\b(various|numerous|a lot of)\b/i.test(value);
+    const hasMethod=!!value&&(/\b(using|with|through|via|in|across|by|based on|excel|google sheets|canva|sql|python|javascript|qualtrics|tableau|powerpoint|cad|survey|pivot|checklist|guide|calendar|simulator|rubric|schedule|spreadsheet|template|mockups?|interviews?|notebook|bilingual|spanish)\b/i.test(value));
+    const hasResult=words>=9&&(/;|\b(to\s+(?:identify|uncover|support|onboard|help|compare|prepare|guide|present|streamline|clarify|track|reduce|improve|inform|promote|keep)|presented|delivered|documented|produced|identified|uncovered|flagged|resolved|onboard\w*|used\s+(?:by|during|for|to)|so\s+(?:that|new|incoming|team|members|volunteers|customers)|for\s+(?:the|a|two|three|four|new|campus|shift|student|team|client|local))\b/i.test(value));
     return [
       {key:'action',label:'Direct action verb',ready:hasAction},
       {key:'scope',label:'Specific scope',ready:hasScope},
@@ -198,6 +294,8 @@ const ProofCore = (() => {
       const claimTarget=key=>adapted?{page:'library',action:'version-wording',id:claim.id}:{page:'library',entity:'contribution',id:claim.id,key};
       const excerpt=Array.from(text).slice(0,140).join('')+(Array.from(text).length>140?'…':'');
       const reviewed=adapted?current.reviewedOverrides.includes(claim.id):claim.reviewed;
+      if(checkStage(experience,text))add('stage-'+claim.id,'review','Could this sound like a live result?',
+        'This '+experience.status+' may describe a forecast or a practice result. Check the wording before you share it. '+excerpt,claimTarget('text'));
       if(!reviewed)add('claim-review-'+claim.id,'review','Review this selected claim.','Can you explain and support this wording? '+excerpt,claimTarget('reviewed'));
       const key=text.replace(/\s+/g,' ').toLowerCase();
       if(wordings.has(key))add('duplicate-'+claim.id,'review','Check repeated wording.','This wording appears more than once in this version. Keep both if they describe distinct work, or edit the repetition: '+excerpt,claimTarget('text'));
@@ -213,7 +311,7 @@ const ProofCore = (() => {
     if(!state.skills.some(skill=>current.skillIds.includes(skill.id)&&trim(skill.name)))add('skills-empty','missing','Select a named skill.','Choose an existing tool, method, or language you can discuss, or add one you have practiced.',{page:'skills',action:'add-skill'});
     if(current.requirements.length) {
       const unmet=current.requirements.filter(r=>!r.contributionIds.some(id=>includedIds.has(id))).length;
-      if(unmet)add('requirements-unmet','review',unmet+' opportunity requirement'+(unmet===1?' has':'s have')+' no included evidence yet.','Review your mapped requirements in Resume versions and include supporting evidence where you have it.',{page:'versions'});
+      if(unmet)add('requirements-unmet','review',unmet+' opportunity requirement'+(unmet===1?' has':'s have')+' no included evidence yet.','Review your mapped requirements in Resume versions and include supporting evidence where you have it.',{page:'versions',action:'find-gap'});
     }
     return issues;
   }
@@ -253,36 +351,77 @@ const ProofCore = (() => {
     {terms:['laboratory','lab','experiment','clinical','scientific'],signals:['laboratory','lab','experiment','measurements','protocol','specimen','results table']},
     {terms:['git','github','software','programming','coding'],signals:['git','github','programmed','built','coded','tested','debugged','script','java','python','javascript']}
   ];
-  function searchText(value) { return trim(value).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim(); }
-  function phrase(haystack,needle) { return !!needle&&(' '+haystack+' ').includes(' '+needle+' '); }
-  function requirementMatches(state,requirementText) {
-    const requirement=searchText(requirementText);if(!requirement)return [];
-    const matchingAliases=ALIASES.filter(group=>group.terms.some(term=>phrase(requirement,searchText(term))));
-    const matchingSkills=state.skills.filter(skill=>{
-      const full=searchText(skill.name),base=searchText(skill.name.replace(/\([^)]*\)/g,''));
-      return (full.length>=2&&phrase(requirement,full))||(base.length>=2&&phrase(requirement,base));
-    });
-    const skillLinkedIds=new Set(matchingSkills.flatMap(skill=>skill.contributionIds));
-    const skillPhrases=matchingSkills.flatMap(skill=>[searchText(skill.name),searchText(skill.name.replace(/\([^)]*\)/g,''))].filter(s=>s.length>=2));
-    return cards(state).filter(({contribution:claim})=>{
-      const haystack=searchText([claim.text,...claim.tags].join(' '));
-      return trim(claim.text)&&(
-        phrase(haystack,requirement)||
-        matchingAliases.some(group=>group.signals.some(signal=>phrase(haystack,searchText(signal))))||
-        skillLinkedIds.has(claim.id)||
-        skillPhrases.some(sp=>phrase(haystack,sp))
-      );
-    }).map(item=>item.contribution.id);
+  function searchText(value) {
+    // Keep C, C++ and C# distinct when matching and deduplicating requirements.
+    return trim(value).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+      .replace(/[a-z](?:\+\+|#)|[^\p{L}\p{N}]+/gu,part=>/^[a-z]/.test(part)?part:' ').trim();
   }
+  const vocabulary=ALIASES.map(group=>({terms:group.terms.map(searchText),signals:group.signals.map(searchText)}));
+  const bounded=value=>' '+searchText(value)+' ';
+  const shortTerm=value=>value.length>84?Array.from(value).slice(0,80).join('')+'…':value;
+  function requirementMatcher(state) {
+    // Build once per view. Include unselected work but respect even an intentionally
+    // blank adaptation. Never search private reflections, fact fields or rehearsal notes.
+    const current=variant(state),entries=[];
+    for(const {contribution:c} of cards(state)) {
+      const wording=own(current.overrides,c.id)?current.overrides[c.id]:c.text;
+      if(trim(wording))entries.push({id:c.id,wording:bounded(wording),tags:c.tags.map(bounded).join('\n')});
+    }
+    const skills=state.skills.map(skill=>({
+      name:trim(skill.name),ids:skill.contributionIds,
+      terms:[skill.name,skill.name.replace(/\([^)]*\)/g,'')].map(searchText).filter(term=>term.length>=2)
+    }));
+    return text=>{
+      const requirement=searchText(text);
+      if(!requirement)return [];
+      const query=' '+requirement+' ',mentioned=term=>query.includes(' '+term+' ');
+      const direct=new Set([requirement]),related=new Map(),linked=new Map();
+      for(const {terms,signals} of vocabulary) {
+        const matches=terms.filter(mentioned).sort((a,b)=>b.length-a.length);
+        if(!matches.length)continue;
+        for(const term of matches)direct.add(term);
+        for(const signal of signals) {
+          if(mentioned(signal))direct.add(signal);
+          else if(!related.has(signal))related.set(signal,matches[0]);
+        }
+      }
+      for(const skill of skills) {
+        const terms=skill.terms.filter(mentioned);
+        if(!terms.length)continue;
+        for(const term of terms)direct.add(term);
+        for(const id of skill.ids)if(!linked.has(id))linked.set(id,skill.name);
+      }
+
+      // One reason per card, in stable library order within each group. Never
+      // count a suggestion as linked evidence or change a resume selection.
+      const terms=[...direct].sort((a,b)=>b.length-a.length),signals=[...related.keys()];
+      const exact=[],skillsFound=[],tagged=[],nearby=[];
+      for(const {id,wording,tags} of entries) {
+        const literal=terms.find(term=>wording.includes(' '+term+' '));
+        if(literal){exact.push({id,reason:'Wording includes “'+shortTerm(literal)+'”'});continue;}
+        if(linked.has(id)){skillsFound.push({id,reason:'Linked skill · '+shortTerm(linked.get(id))});continue;}
+        const tag=tags&&terms.find(term=>tags.includes(' '+term+' '));
+        if(tag){tagged.push({id,reason:'Private tag includes “'+shortTerm(tag)+'”'});continue;}
+        const word=signals.find(term=>wording.includes(' '+term+' '));
+        const signal=word||(tags&&signals.find(term=>tags.includes(' '+term+' ')));
+        if(signal)nearby.push({id,reason:(word?'Related wording':'Related private tag')+' · “'+signal+'” for “'+related.get(signal)+'”'});
+      }
+      return [...exact,...skillsFound,...tagged,...nearby];
+    };
+  }
+  function requirementSuggestions(state,text) { return requirementMatcher(state)(text); }
+  function requirementMatches(state,text) { return requirementSuggestions(state,text).map(item=>item.id); }
   function extractRequirements(text,existing=[]) {
     const known=new Set(existing.map(item=>searchText(item)).filter(Boolean));
     const results=[];
-    for(const raw of String(text??'').split(/\r?\n+/)) {
-      const cleaned=raw.replace(/^\s*(?:[•▪◦·*+\-–—]|\d+[.)]|[a-zA-Z][.)])\s+/,'').trim();
-      if(cleaned.length<12||cleaned.length>LIMITS.field)continue;
+    const marker=/^(?:[•▪◦·]\s*|(?:[*+\-–—]|\d+[.)]|[a-zA-Z][.)])\s+)/;
+    const heading=/^(?:(?:minimum|required|preferred|key|desired|basic|additional|essential|job|core|technical) )?(?:qualifications|requirements|responsibilities|duties|skills|benefits|about us|what you ll do|what we offer|nice to have)$/;
+    for(const raw of String(text??'').split(/[\r\n]+/)) {
+      const line=raw.trim(),cleaned=line.replace(marker,'').trim();
+      if((cleaned.length<12&&line===cleaned)||cleaned.length>LIMITS.field)continue;
       if(/:$/.test(cleaned)&&cleaned.split(/\s+/).length<=6)continue;
       const key=searchText(cleaned);
-      if(!key||known.has(key))continue;
+      if(!key||heading.test(key)||known.has(key))continue;
       known.add(key);
       results.push(cleaned);
       if(results.length>=40)break;
@@ -467,5 +606,5 @@ const ProofCore = (() => {
     return normalizeV2(state);
   }
   function template() { const state=blank();state.contact={name:'YOUR NAME',email:'you@example.com',phone:'Your phone',location:'City, State',linkedin:'',portfolio:'Your portfolio URL'};state.education=[{...education(),school:'University or college',degree:'Degree and major',dates:'Expected graduation month and year',courses:'Selected courses relevant to your interests'}];const project=experience('course');project.role='Your project role';project.organization='Project or course name';project.dates='Month Year';project.contributions=[{...contribution(),text:'Describe what you created, analyzed, organized, or improved.'},{...contribution(),text:'Explain your method and what you delivered, using accurate details.'}];const work=experience('work');work.role='Your role';work.organization='Employer or organization';work.dates='Month Year to Month Year';work.contributions=[{...contribution(),text:'Name a specific contribution and who benefited from it.'}];state.experiences=[project,work];state.skills=[{id:id(),name:'Tools you can demonstrate',category:'tools',practice:'',contributionIds:[]},{id:id(),name:'Methods you have practiced',category:'methods',practice:'',contributionIds:[]}];const current=variant(state);current.contributionIds=cards(state).map(item=>item.contribution.id);current.skillIds=state.skills.map(item=>item.id);return state; }
-  return {ORDER,LABELS,SOURCES,LIMITS,STATUSES,PRACTICE,ATTRIBUTION,CATEGORIES,id,blank,education,experience,contribution,variantFactory,variant,cards,normalize,normalizeHandoff,draft,feedback,anatomy,content,countWords,pageEstimate,assessments,exportReview,requirementMatches,extractRequirements,rehearsal,metric,sample,workingExample,template,lines,esc,isClickableURL};
+  return {ORDER,LABELS,SOURCES,LIMITS,STATUSES,PRACTICE,ATTRIBUTION,CATEGORIES,id,blank,education,experience,contribution,variantFactory,variant,cards,normalize,normalizeHandoff,draft,feedback,anatomy,content,countWords,pageEstimate,assessments,exportReview,requirementMatcher,requirementSuggestions,requirementMatches,extractRequirements,rehearsal,metric,sample,workingExample,template,lines,pastedBullets,esc,isClickableURL};
 })();

@@ -10,6 +10,12 @@ Marketing and business examples lead, with prompts and practice projects for all
 
 Proof 2.1 helps you continue saved work, find the right evidence, and address specific details before sharing. The project data format remains version 2, with support for older version 1 backups.
 
+## Choose a starting point
+
+- **Starting from scratch?** Choose a type of experience in Discover and describe a moment. Watch the draft change as you describe what you did, how you did it, and what you delivered. Compare sentence options and edit each one independently while the comparison is open. Apply the one you want to keep.
+- **Already have a resume?** Select **Paste existing bullets** in Discover or My evidence. Copy one role at a time, with one bullet per line. Check the preview for duplicate or split lines, choose a new or existing experience, and decide whether to include the bullets in this version. Each one starts unreviewed. Undo reverses the batch.
+- **Want to see a finished example?** Choose **Explore working example** to try Jordan Rivera's fictional project. You can switch versions and change the writing without replacing your own draft or undo history. Leaving the example discards practice edits. Download a backup of any unsaved personal work before reloading or closing the tab.
+
 ## Student workflow
 
 1. **Capture one real moment.** Choose coursework, paid work, a student organization, volunteering, a personal project, or a family and community responsibility. Rough words are enough. Optional questions help you remember decisions, limitations, useful artifacts, and responsibilities.
@@ -17,8 +23,8 @@ Proof 2.1 helps you continue saved work, find the right evidence, and address sp
 3. **Keep supporting details privately.** Record artifact references, measurement calculations, decisions, and lessons. Identify your own part in team work. Mark proposals, simulations, and prototypes accurately, then review the claim yourself.
 4. **Add details, education, and skills.** Connect each skill to contributions showing where you practiced it. Practice descriptions record your experience; they are not competence scores.
 5. **Create focused resume versions.** Each version keeps its own selected contributions and skills, headline, introduction, presentation settings, and optional adapted bullet wording. Shared library wording and adapted version wording have clearly identified reviews. The full collection remains available.
-6. **Map an opportunity manually.** Paste a description locally, select requirements, and link them to evidence. Include a linked contribution or adapt its wording directly from the requirement. The app distinguishes evidence included in this version, evidence available in the collection, and requirements needing a connection. Literal phrase matches and a small bundled vocabulary suggest possible connections. You decide whether they are relevant.
-7. **Practice the interview.** Choose a contribution, review follow-up questions, keep private preparation notes, and use the speaking timer. Export questions separately, with an explicit choice to include private notes.
+6. **Map an opportunity.** Paste a description locally and select requirements. Inspect the words, skills, or related terms behind each suggestion. Suggestions use the active version's wording and exclude private notes. Choose which connections are relevant, then include a contribution or adapt it for this version. Use **Review next gap** to find a requirement that still needs attention.
+7. **Practice the interview.** Choose a contribution, review the requirements you linked to it, and practice answering follow-up questions with the speaking timer. Export questions separately, with an explicit choice to include private notes.
 8. **Review and export.** Open targeted suggestions for missing contact information, education, experience context, dates, selected claim reviews, repeated wording, and skills. Suggestions take you to the relevant field or version wording. They do not block draft downloads. Reorder sections, choose Letter or A4, and download editable Word or plain text. Use browser print to save a PDF. A blank Word template and peer review copy are also available.
 
 The live preview shows the selected version. Empty contributions and sections are omitted. All examples and sample resumes are fictional and never prefill your work. The visible writing checks do not establish truth, predict employment, or calculate an ATS score.
@@ -26,6 +32,8 @@ The live preview shows the selected version. Empty contributions and sections ar
 My evidence offers views for all contributions, this resume's selected contributions, unselected contributions, claims to review, and draft memories. Search includes the active version's wording, shared wording, and private supporting notes, while export still includes only selected public content. Row wording and review status update as you edit. Private reflection and theme changes preserve an existing claim review; changes to the claim or its supporting evidence require another review.
 
 Numeric coaching distinguishes quantities from labels such as GA4, 3D, and Microsoft 365. Interview practice supports a finished adapted bullet even when the shared library bullet has not yet been written.
+
+For proposals and simulations, Proof flags some wording that could imply real-world results. Check whether the bullet describes an outcome you observed or a result you projected. These reminders still allow draft downloads.
 
 ## Practice projects and assignment files
 
@@ -119,6 +127,9 @@ Optional browser suites use a separately supplied Playwright and Chromium instal
 | `npm run test:browser` | Complete student workflow, downloads, privacy, recovery, responsive layouts |
 | `npm run test:review` | Continuation, targeted review, evidence views, wording scopes, live feedback, adapted interviews, long content |
 | `npm run test:reliability` | Input cleanup, immediate Undo, damaged history, import races, requirement limits, revision boundaries |
+| `npm run test:workshop` | Live drafts, paste preview and undo, requirement links, interview prompts, session-only reloads |
+| `npm run test:example` | Temporary example isolation, history, reload, conflicting saves, recovery |
+| `npm run test:print` | Native PDF output, active wording, Letter and A4, privacy. Requires Poppler's `pdfinfo` and `pdftotext` |
 
 Browser tooling is excluded from production packaging. See [QA.md](QA.md) for setup and the current verification status.
 

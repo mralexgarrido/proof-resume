@@ -328,3 +328,32 @@ test('exportReview flags bare catalog course codes in education and 3+ repeated 
   assert.ok(issues.some(i=>i.id==='verb-variety-created'));
 });
 
+
+test('paste splits common list markers without stripping counts, decimals, negatives or non-English wording',()=>{
+  const lines='•Diseñé tres gráficos.\r\n1) Compared costs.\n– Created a survey.\n\n3.5% change\r-5% estimate\n2025. Campaign review\n•\n2. Listed two themes.';
+  assert.deepEqual(plain(C.pastedBullets(lines)),['Diseñé tres gráficos.','Compared costs.','Created a survey.','3.5% change','-5% estimate','2025. Campaign review','Listed two themes.']);
+  assert.deepEqual(plain(C.pastedBullets('  \n  ')),[]);
+});
+
+test('private notes and sentence length alone cannot satisfy a public bullet check',()=>{
+  const card={...C.contribution(),method:'I used Excel.',result:'I delivered a forecast.'};
+  const parts=C.anatomy(card,'Someone who is a very hardworking and friendly team player.');
+  assert.ok(parts.every(part=>!part.ready));
+});
+
+test('the final review flags potential live outcomes only in included proposal or simulation wording',()=>{
+  const {state,current,claim}=fixture(),experience=state.experiences[0];
+  experience.status='simulation';
+  const check=()=>C.exportReview(state).find(item=>item.id==='stage-'+claim.id);
+  claim.text='Generated $2,000 in sales for a class project.';
+  assert.equal(check().target.key,'text');
+  current.overrides[claim.id]='Estimated $2,000 in potential sales for a simulated campaign.';
+  assert.equal(check(),undefined);
+  current.overrides[claim.id]='Presented the proposal. Increased sales by 30%.';
+  assert.equal(check().target.action,'version-wording');
+  experience.status='live';
+  assert.equal(check(),undefined);
+  experience.status='proposal';
+  current.contributionIds=[];
+  assert.equal(check(),undefined);
+});

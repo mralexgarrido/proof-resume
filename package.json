@@ -19,7 +19,10 @@
     "assemble": "node scripts/assemble.mjs",
     "test:browser": "node scripts/assemble.mjs && node scripts/browser-qa.mjs",
     "test:review": "node scripts/assemble.mjs && node scripts/review-qa.mjs",
-    "test:reliability": "node scripts/assemble.mjs && node scripts/reliability-qa.mjs"
+    "test:reliability": "node scripts/assemble.mjs && node scripts/reliability-qa.mjs",
+    "test:workshop": "node scripts/assemble.mjs && node scripts/workshop-qa.mjs",
+    "test:example": "node scripts/assemble.mjs && node scripts/example-qa.mjs",
+    "test:print": "node scripts/assemble.mjs && node scripts/print-qa.mjs"
   },
   "devDependencies": {
     "vite": "8.0.13"

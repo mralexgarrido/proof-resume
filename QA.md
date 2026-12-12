@@ -1,10 +1,29 @@
 # Proof 2.1 local verification
 
-Checked October 5, 2026 with fictional data only. Release metadata is 2.1.0; the project backup schema remains version 2.
+## December 12, 2026 workshop update
 
-This log records local release verification. Production deployment is checked separately against the Cloudflare Pages result for the published commit.
+Local checks used only fictional data. The backup schema remains version 2. The assembled HTML and hosting headers match the two files emitted by the production build.
 
-## Automated checks
+`npm test` and `npm run build` passed with 61 tests. New coverage includes first-person drafting, team contributions, qualified outcomes, paste validation, stage warnings, and suggestions that respect the selected version and private fields.
+
+All 48 scenarios across six Chromium suites passed.
+
+| Suite | Scenarios | Focus |
+| --- | ---: | --- |
+| `test:browser` | 13 | End-to-end editing, recovery, downloads, privacy, responsive layouts |
+| `test:review` | 9 | Wording scope, evidence search, adapted interviews, targeted review |
+| `test:reliability` | 12 | Undo, storage failures, import races, capacity limits |
+| `test:workshop` | 6 | Draft comparison, paste and undo at 320, 390 and 1280 px, requirement suggestions, keyboard editing, session-only reload |
+| `test:example` | 5 | Isolation of personal drafts, edits, history, reloads, conflicts, damaged saves |
+| `test:print` | 3 | Real Chromium PDFs before and after version changes, selected paper size, private content exclusion, offline copy |
+
+A separate axe-core scan using the WCAG 2.0 and 2.1 A and AA tags reported no violations in the empty Discover view, the paste dialog, and the seven remaining sections with fictional example data at 1366 × 850. This automated check cannot assess the full keyboard or screen reader experience. Physical device and Microsoft Word testing remain outstanding.
+
+## October 5, 2026 verification history
+
+The following test counts and observations refer to the earlier local release.
+
+### Automated checks
 
 `npm test` assembles the complete application and runs 40 passing tests using Node built-ins. Coverage includes:
 
@@ -18,7 +37,7 @@ This log records local release verification. Production deployment is checked se
 
 `npm run build` passes and emits only `dist/index.html` and `dist/_headers`; browser tooling and QA artifacts are excluded.
 
-## Browser suites
+### Browser suites
 
 The optional suites serve the exact assembled HTML locally and drive native controls through headless Chromium with Playwright supplied separately.
 
@@ -57,9 +76,9 @@ The passing 9-scenario suite verifies live row wording and claim status without 
 
 It also verifies the Continue action, exact export-review targets, evidence modes and search, and direct requirement inclusion and wording actions. Filters update when a student changes inclusion. Review buttons remain readable on desktop; permitted long names and links wrap without clipping at 320, 390, and 768 px across all eight views and full preview. No page errors or external resource requests occurred.
 
-### Rerunning the suites
+## Rerunning the suites
 
-Supply Playwright and Chromium separately:
+Supply Playwright and Chromium separately. For the print suite, include Poppler's `pdfinfo` and `pdftotext` on the system path.
 
 ```sh
 export PROOF_PLAYWRIGHT_MODULE=/absolute/path/to/playwright
@@ -67,6 +86,9 @@ export PROOF_CHROMIUM_PATH=/absolute/path/to/chromium
 npm run test:browser
 npm run test:review
 npm run test:reliability
+npm run test:workshop
+npm run test:example
+npm run test:print
 ```
 
 `PROOF_QA_OUTPUT` can select the directory for fictional downloads and screenshots in the browser and review suites. Their default is a temporary directory. Browser tooling is not installed into or shipped with the production app.

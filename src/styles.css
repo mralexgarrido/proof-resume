@@ -15,7 +15,23 @@
 @media(max-width:1200px){.workspace{grid-template-columns:minmax(360px,1.15fr) minmax(280px,.85fr)}.save-status{max-width:130px;font-size:.75rem}}
 @media(max-width:1010px){.workspace{display:block}.topbar .save-status span{display:inline!important}.preview-panel{display:none}.editor{width:100%}.save-status{max-width:none}.header-actions{gap:5px}}
 @media(max-width:700px){.topbar{height:66px;padding:0 12px}.brand-title{font-size:1.3rem}.brand-mark{width:29px;height:29px;font-size:24px}.header-actions{gap:2px}.topbar .btn{padding:8px;font-size:.75rem;min-height:38px}.topbar .save-status{max-width:73px;min-width:45px;font-size:.65rem;text-align:center;line-height:1.25}.sidebar{top:66px;overflow:visible}.progress-block{display:block;padding:5px 9px 0;border:0}.progress-text{font-size:.65rem;line-height:1.2;margin-bottom:3px}.progress-track{height:3px}.nav-step{font-size:.75rem;padding:7px 9px;min-height:35px}.editor{padding:23px 17px 40px}.source-card{min-height:150px}.library-heading{padding:15px;flex-wrap:wrap}.library-body{padding:12px}.contribution-row{padding:13px;gap:8px}.contribution-row .btn{padding:7px 9px;min-height:34px}.contribution-edit{padding:15px 13px}.compact-grid,.version-grid{grid-template-columns:1fr}.compact-grid .wide{grid-column:auto}.skills-card{padding:17px 14px}.requirement-head{align-items:flex-start;flex-wrap:wrap}.requirement-card{padding:13px}.preview-scroll{max-height:65vh}.page-actions{margin:16px 0}.page-actions .btn{font-size:.75rem}.toolbar{gap:8px}.toolbar select{max-width:100%}.check-card{padding:13px;gap:8px}.check-card .btn{font-size:.75rem}.check-card h3{font-size:.8125rem}.data-row{flex-wrap:wrap}.snapshot-row{align-items:flex-start;flex-wrap:wrap}.dialog-preview{padding:20px 14px}.paper{font-size:clamp(8.5px,2.18cqw,13px)}.toast{font-size:.8125rem}.sidebar-footer{display:none}.field .hint{font-size:.75rem}}
-@media print{#print-root .resume-entry{break-inside:auto}#print-root .resume-entry .resume-title,#print-root .resume-entry .resume-sub{break-after:avoid}#print-root .resume-section h3{break-after:avoid}#print-root .paper li{break-inside:avoid}#print-root .paper{min-height:0}#print-root [data-action]{outline:0}#print-root .paper.a4{aspect-ratio:auto}.paper.compact{font-size:10.5pt!important}}
+@media print {
+  #print-root .paper { min-height:0; line-height:1.3 }
+  #print-root .paper.compact { font-size:10.5pt!important; line-height:1.2 }
+  #print-root .paper.a4 { aspect-ratio:auto }
+  #print-root .resume-name { margin-bottom:.12em }
+  #print-root .resume-contact { margin-bottom:0; line-height:1.25; text-wrap:balance }
+  #print-root .resume-headline { margin:.5em 0 .2em }
+  #print-root .paper p { line-height:inherit }
+  #print-root .resume-section { margin-top:.9em }
+  #print-root .resume-section h3 { padding-bottom:.2em; margin-bottom:.4em; break-after:avoid }
+  #print-root .resume-entry { margin-bottom:.3em; break-inside:auto }
+  #print-root .resume-title, #print-root .resume-sub { break-after:avoid }
+  #print-root .resume-sub { margin-bottom:0 }
+  #print-root .paper ul { margin:.25em 0 .5em }
+  #print-root .paper li { margin-bottom:.15em; break-inside:avoid }
+  #print-root [data-action] { outline:0 }
+}
 @media(max-width:360px){.topbar .brand-title{display:none}.topbar{gap:8px}.header-actions{margin-left:auto}}
 @media(max-width:700px){.field input,.field textarea,.field select,.toolbar input,.toolbar select{font-size:16px}}
 /* Student review and resilient layouts for long project names and links. */
@@ -123,3 +139,90 @@
 @media(max-width:700px){.do-dont-grid,.xray-grid{grid-template-columns:minmax(0,1fr)}.dialog-wide{padding:20px 15px}.learning-callout{padding:16px}}
 
 
+
+/* Discovery. Keep all six entry points together on smaller screens. */
+.page-lead .eyebrow{margin-top:0;color:var(--blue)}
+.page-lead h1{margin-top:9px;text-wrap:balance}
+.source-heading{font-size:1rem;margin-bottom:12px}
+.source-card{min-width:0;min-height:0;padding:16px;display:grid;grid-template-columns:36px 1fr;align-items:center;column-gap:11px;row-gap:8px}
+.source-card strong{margin:0 20px 0 0;line-height:1.35}
+.source-card .plus{right:13px;top:19px;font-size:1rem;color:var(--muted)}
+.source-card .source-icon{margin:0;width:36px;height:36px}
+.source-description{grid-column:1/-1;color:var(--muted);font-size:.8125rem;line-height:1.45}
+.source-card:hover,.source-card:focus-visible{background:#f8faff;border-color:#8395ff}
+.source-card:hover .plus{color:var(--blue)}
+.start-options,.starter-header{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;font-size:.875rem}
+.start-options{padding:10px 0;margin:6px 0 10px}
+.start-options .btn{font-size:.8125rem}
+.starter-header{justify-content:space-between;margin-bottom:18px}
+#starter-example:not([hidden])~*{display:none}
+.starter-sheet{background:white;padding:clamp(18px,2.3vw,44px);box-shadow:0 8px 30px #1d2c510a,0 1px 3px #1d2c5115;border-radius:12px}
+.starter-sheet .field{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.8125rem}
+.starter-sheet .field label{margin:0}
+.starter-sheet .field select{flex:1;font-size:.875rem;min-width:min(100%,175px)}
+#example-story{margin:24px 0 16px}
+.story-rough,.story-bullet{padding:18px 20px;border-radius:10px;font-size:1rem;position:relative}
+.story-rough{background:var(--bg);margin-bottom:20px}
+.story-rough:after{content:'↓';display:grid;place-items:center;position:absolute;bottom:-24px;left:18px;color:var(--ink);font-size:18px;background:white;border:1px solid var(--border);border-radius:50%;width:29px;height:29px;z-index:1}
+.story-rough .eyebrow{color:var(--muted)}
+.story-bullet{background:#eef3ff;padding-top:23px}
+#example-story .eyebrow{font-size:.6875rem;margin-bottom:6px}
+.story-why,.starter-note{font-size:.875rem;margin-top:20px}
+.story-why p,.starter-note{color:var(--muted);margin-top:6px}
+.starter-note{font-size:.8125rem;margin:18px 6px}
+@media(min-width:1011px) and (max-width:1270px),(max-width:555px){
+  .source-card{padding:13px;display:flex;align-items:start;flex-direction:column;gap:8px}
+  .source-card strong{margin:0}
+  .source-card .plus{top:14px}
+}
+@media(max-width:555px){
+  .source-description{display:none}
+  .source-card{padding:12px}
+  .source-card .source-icon{width:30px;height:30px}
+  .start-options{gap:2px 16px;margin-top:8px}
+  .start-options strong{width:100%}
+  .page-lead p{font-size:.9375rem}
+}
+#paste-new[hidden]{display:none}
+.paste-preview{padding:12px 15px;background:var(--bg);border-radius:8px;font-size:.875rem}
+.paste-preview ol{max-height:19vh;overflow:auto;padding:0 0 0 24px;margin:8px 0 0}
+.paste-preview ol:empty{display:none}
+.paste-preview li+li{margin-top:6px}
+.paste-preview li strong{color:#855414}
+
+/* Bring the active fields into view below the sticky navigation. */
+html{scroll-padding-top:94px}
+@media(max-width:700px){html{scroll-padding-top:165px}}
+.contribution-edit .bullet-facts:first-child{margin:0 0 24px}
+.bullet-facts .field textarea{min-height:64px}
+.bullet-suggestion{border:1px solid #d5ddff;border-radius:10px;background:#f0f4ff;margin-top:15px;padding:16px}
+.bullet-suggestion .eyebrow{font-size:.6875rem;margin-bottom:6px}
+.bullet-suggestion .button-group{gap:14px;margin-top:12px}
+.bullet-suggestion .button-group .btn{margin:0}
+.toast{pointer-events:none}
+#modal .feedback:empty{display:none}
+#modal .feedback:not(:empty){border-left:3px solid #ffcf62;padding-left:12px}
+
+/* Keep requirement links separate from the choice to include each bullet. */
+.match-reason,.match-source{display:block;font-size:.75rem}
+.match-reason{font-weight:650;color:var(--blue-dark);margin-bottom:4px}
+.match-source{color:var(--muted);margin-top:4px}
+.requirement-picker{margin:10px 0}
+.requirement-picker .check-label[hidden]{display:none}
+.requirement-picker .evidence-link-list{max-height:45vh;overflow:auto;padding:6px}
+.requirement-picker .check-label:has(input:checked){border-color:#a3b0fb;background:#f3f6ff}
+.requirement-head h3:focus{outline:2px solid var(--blue);outline-offset:4px}
+.requirement-head .tag{flex-shrink:0}
+.practice-requirements{background:#f4f7ff;border-left:3px solid var(--blue);padding:16px;margin:0 0 24px;font-size:.875rem}
+.practice-requirements h2{font-size:1rem;margin-top:6px}
+.practice-requirements ul{padding-left:18px}
+.practice-requirements p:last-child{color:var(--muted);font-size:.8125rem}
+.check-summary{margin:16px 0}
+.check-summary summary{margin-bottom:10px}
+#downloads{margin-top:14px}
+/* Preserve native button and list semantics in the editable preview. */
+.paper button[data-action]{display:block;color:inherit;font:inherit;line-height:inherit;letter-spacing:inherit;text-transform:inherit;text-align:inherit;overflow-wrap:anywhere;background:transparent;padding:0;max-width:100%;width:100%}
+.nav-step:not(.active) .step-num:not(.done),.paper .ghost,.field input::placeholder,.field textarea::placeholder{color:#5b6981}
+.page-lead .eyebrow{font-size:.75rem}
+.preview-tip{color:#52627e}
+.dialog-message{margin:12px 0 0;padding:10px 14px;border-left:3px solid #e0ae36;background:#fffaec;font-size:.875rem}
